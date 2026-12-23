@@ -10,6 +10,8 @@ use tauri::AppHandle;
 #[cfg(target_os = "android")]
 pub mod android;
 #[cfg(target_os = "linux")]
+mod appimagelauncher;
+#[cfg(target_os = "linux")]
 pub mod linux;
 #[cfg(windows)]
 pub mod windows;
@@ -40,8 +42,12 @@ impl Installed {
 mod system {
     use super::*;
 
-    pub fn installed(_: &AppHandle, app: &CatalogApp) -> Result<Option<Found>, String> {
-        Ok(linux::installed(app)?.map(|i| i.found(linux::has_previous(app))))
+    pub fn installed(
+        _: &AppHandle,
+        app: &CatalogApp,
+        known: &[String],
+    ) -> Result<Option<Found>, String> {
+        Ok(linux::installed(app, known)?.map(|i| i.found(linux::has_previous(app))))
     }
 
     pub fn install(
@@ -71,7 +77,11 @@ mod system {
 mod system {
     use super::*;
 
-    pub fn installed(_: &AppHandle, app: &CatalogApp) -> Result<Option<Found>, String> {
+    pub fn installed(
+        _: &AppHandle,
+        app: &CatalogApp,
+        _: &[String],
+    ) -> Result<Option<Found>, String> {
         Ok(windows::installed(app)?.map(|i| i.found(windows::has_previous(app))))
     }
 
@@ -102,7 +112,11 @@ mod system {
 mod system {
     use super::*;
 
-    pub fn installed(handle: &AppHandle, app: &CatalogApp) -> Result<Option<Found>, String> {
+    pub fn installed(
+        handle: &AppHandle,
+        app: &CatalogApp,
+        _: &[String],
+    ) -> Result<Option<Found>, String> {
         Ok(android::installed(handle, app)?.map(|i| i.found(false)))
     }
 
@@ -135,7 +149,7 @@ mod system {
 
     const NO: &str = "Orbit cannot install apps on this system.";
 
-    pub fn installed(_: &AppHandle, _: &CatalogApp) -> Result<Option<Found>, String> {
+    pub fn installed(_: &AppHandle, _: &CatalogApp, _: &[String]) -> Result<Option<Found>, String> {
         Ok(None)
     }
 

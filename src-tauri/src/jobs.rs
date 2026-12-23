@@ -226,7 +226,8 @@ impl Hub {
 
     async fn look(&self, app: CatalogApp) -> Option<Found> {
         let handle = self.handle.clone();
-        tokio::task::spawn_blocking(move || platform::installed(&handle, &app))
+        let known = self.data().store.digests(&app.id);
+        tokio::task::spawn_blocking(move || platform::installed(&handle, &app, &known))
             .await
             .ok()?
             .unwrap_or_else(|error| {

@@ -98,6 +98,16 @@ impl Store {
         version.is_some() && self.skipped.get(id).map(String::as_str) == version
     }
 
+    /// The digests of an app's published files, to know a copy of one by.
+    pub fn digests(&self, id: &str) -> Vec<String> {
+        let latest = self.latest.get(id).and_then(|r| r.file.sha256.clone());
+        let older = self.history.get(id).into_iter();
+        latest
+            .into_iter()
+            .chain(older.flat_map(|h| h.digests.keys().cloned()))
+            .collect()
+    }
+
     /// The version of an installed file, from the digests of the releases.
     fn version_of_digest(&self, id: &str, sha256: &str) -> Option<String> {
         let latest = self.latest.get(id);

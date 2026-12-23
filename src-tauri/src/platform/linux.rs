@@ -18,6 +18,7 @@ use orbit_core::catalog::{CatalogApp, InstallKind, Platform};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::appimagelauncher as launcher;
 use super::Installed;
 
 type Result<T> = std::result::Result<T, String>;
@@ -28,8 +29,9 @@ const MAX_ENTRIES: usize = 100_000;
 /// How long `open` watches for a program that stops at once.
 const START_WATCH: Duration = Duration::from_millis(1500);
 
-pub fn installed(app: &CatalogApp) -> Result<Option<Installed>> {
-    Linux::from_env()?.installed(app)
+/// `known` are the sha256 digests of the app's published releases.
+pub fn installed(app: &CatalogApp, known: &[String]) -> Result<Option<Installed>> {
+    Linux::from_env()?.installed_knowing(app, known)
 }
 
 pub fn install(app: &CatalogApp, file: &Path, version: &str, keep_previous: bool) -> Result<()> {
@@ -64,7 +66,10 @@ struct Linux {
 
 /// Where one AppImage and what belongs to it live.
 struct AppImage {
+    /// Where the file is now.
     file: PathBuf,
+    /// Where Orbit puts it. AppImageLauncher may have moved it elsewhere.
+    home: PathBuf,
     previous: PathBuf,
     desktop: PathBuf,
     icon: PathBuf,
@@ -125,6 +130,15 @@ fn fail<'a>(doing: &'a str, path: &'a Path) -> impl FnOnce(io::Error) -> String 
 
 fn exists(path: &Path) -> bool {
     path.symlink_metadata().is_ok()
+}
+
+/// Makes `link` lead to `target` in one step.
+fn point(link: &Path, target: &Path) -> Result<()> {
+    let temporary = with_suffix(link, ".update");
+    delete(&temporary)?;
+    parent(link)?;
+    symlink(target, &temporary).map_err(fail("create", &temporary))?;
+    fs::rename(&temporary, link).map_err(fail("create", link))
 }
 
 /// Removes a file, link or folder. Missing is fine.
@@ -455,6 +469,12 @@ impl Linux {
     }
 
     fn appimage(&self, app: &CatalogApp) -> AppImage {
+        let mut paths = self.appimage_home(app);
+        paths.file = self.find(app, &paths.home, &[]);
+        paths
+    }
+
+    fn appimage_home(&self, app: &CatalogApp) -> AppImage {
         let id = &app.id;
         // VortexMC stays where its own install.sh puts it.
         let vortexmc = id == "vortexmc";
@@ -475,8 +495,115 @@ impl Linux {
                 .data
                 .join(format!("icons/hicolor/256x256/apps/{entry}.png")),
             link: vortexmc.then(|| self.bin().join("vortexmc")),
+            home: file.clone(),
             file,
         }
+    }
+
+    /// Where the app's AppImage is: `home`, or where it was moved to. A file that
+    /// was moved is only taken with proof that it is this app, never for its name.
+    fn find(&self, app: &CatalogApp, home: &Path, known: &[String]) -> PathBuf {
+        if home.is_file() {
+            return home.to_path_buf();
+        }
+        // Once proven, the path counts: the app's own updater writes over it.
+        if let Some(seen) = self.location(app).filter(|p| p.is_file()) {
+            return seen;
+        }
+        let record = self.record(app);
+        let entries = launcher::entries(&self.data);
+        let mut candidates: Vec<PathBuf> = launcher::destinations(&self.home, &self.config)
+            .into_iter()
+            .filter_map(|dir| fs::read_dir(dir).ok())
+            .flat_map(|dir| dir.flatten().map(|e| e.path()))
+            .chain(entries.iter().map(|e| e.target.clone()))
+            .collect();
+        candidates.sort();
+        candidates.dedup();
+
+        let stem = home.file_stem().and_then(OsStr::to_str).unwrap_or("");
+        let prefixes = [app.id.to_lowercase(), app.name.to_lowercase()];
+        candidates
+            .into_iter()
+            .filter_map(|path| {
+                let file = path.file_name()?.to_str()?;
+                // Only spares hashing other programs: AppImageLauncher keeps the start.
+                let lower = file.to_lowercase();
+                if !lower.ends_with(".appimage") || !prefixes.iter().any(|p| lower.starts_with(p)) {
+                    return None;
+                }
+                let meta = path.symlink_metadata().ok().filter(|m| m.is_file())?;
+                let hash = sha256(&path).ok()?;
+                let proof = if hash == record.sha256 {
+                    4
+                } else if !record.sha256.is_empty() && launcher::renamed_from(file, stem) {
+                    // Orbit's own file, updated by the app since the move.
+                    3
+                } else if record
+                    .previous
+                    .as_ref()
+                    .is_some_and(|(_, sha)| *sha == hash)
+                {
+                    2
+                } else if known.contains(&hash) {
+                    1
+                } else {
+                    return None;
+                };
+                let in_menu = entries.iter().any(|e| e.target == path);
+                Some(((proof, in_menu, meta.modified().ok()), path))
+            })
+            .max_by_key(|(rank, _)| *rank)
+            .map_or_else(|| home.to_path_buf(), |(_, path)| path)
+    }
+
+    /// Where a moved AppImage was last found.
+    fn location(&self, app: &CatalogApp) -> Option<PathBuf> {
+        let bytes = fs::read(self.store(app).join("location.json")).ok()?;
+        serde_json::from_slice(&bytes).ok()
+    }
+
+    fn remember(&self, app: &CatalogApp, paths: &AppImage) -> Result<()> {
+        let record = self.store(app).join("location.json");
+        if paths.file == paths.home || !paths.file.is_file() {
+            return if paths.home.is_file() {
+                delete(&record)
+            } else {
+                Ok(())
+            };
+        }
+        if self.location(app).as_ref() == Some(&paths.file) {
+            return Ok(());
+        }
+        let bytes = serde_json::to_vec(&paths.file).map_err(|e| e.to_string())?;
+        place(&mut bytes.as_slice(), &record, 0o644)
+    }
+
+    fn in_launcher_menu(&self, file: &Path) -> bool {
+        launcher::entries(&self.data)
+            .iter()
+            .any(|e| e.target == file)
+    }
+
+    /// Keeps Orbit's command and menu entry right for a file that was moved, without
+    /// a second entry beside AppImageLauncher's.
+    fn settle(&self, app: &CatalogApp, paths: &AppImage) -> Result<()> {
+        let moved = paths.file != paths.home;
+        if let Some(link) = &paths.link {
+            if moved && fs::read_link(link).is_ok_and(|to| to == paths.home) {
+                point(link, &paths.file)?;
+            }
+        }
+        if self.in_launcher_menu(&paths.file) {
+            delete(&paths.desktop)?;
+            delete(&paths.icon)?;
+        } else if moved {
+            let exec = format!("Exec={} ", desktop_exec(&paths.file)?);
+            if fs::read_to_string(&paths.desktop).is_ok_and(|text| !text.contains(&exec)) {
+                self.write_entry(app, paths)?;
+            }
+        }
+        Ok(())
     }
 
     fn record(&self, app: &CatalogApp) -> Record {
@@ -536,12 +663,26 @@ impl Linux {
             .map(System::Flatpak)
     }
 
+    #[cfg(test)]
     fn installed(&self, app: &CatalogApp) -> Result<Option<Installed>> {
+        self.installed_knowing(app, &[])
+    }
+
+    fn installed_knowing(&self, app: &CatalogApp, known: &[String]) -> Result<Option<Installed>> {
         let ours = match kind(app)? {
             Kind::AppImage => {
-                let file = self.appimage(app).file;
+                let mut paths = self.appimage_home(app);
+                paths.file = self.find(app, &paths.home, known);
+                let file = &paths.file;
                 if file.is_file() {
-                    let hash = sha256(&file)?;
+                    // The app is there even if the tidying fails; it is tried again.
+                    if let Err(error) = self
+                        .remember(app, &paths)
+                        .and_then(|()| self.settle(app, &paths))
+                    {
+                        eprintln!("{error}");
+                    }
+                    let hash = sha256(file)?;
                     let record = self.record(app);
                     let version = if record.sha256 == hash {
                         Some(record.version)
@@ -628,6 +769,8 @@ impl Linux {
                 .map_err(fail("keep a copy at", &paths.previous))?;
             previous = Some((old_version, old_hash));
         }
+        // Before the record changes, while the old file still proves where it is.
+        self.remember(app, &paths)?;
         place(&mut source, &paths.file, 0o755)?;
         if !keep {
             delete(&paths.previous)?;
@@ -647,15 +790,20 @@ impl Linux {
         if let Some(link) = &paths.link {
             // A real file of that name is not ours to replace.
             if !exists(link) || link.is_symlink() {
-                let temporary = with_suffix(link, ".update");
-                delete(&temporary)?;
-                parent(link)?;
-                symlink(&paths.file, &temporary).map_err(fail("create", &temporary))?;
-                fs::rename(&temporary, link).map_err(fail("create", link))?;
+                point(link, &paths.file)?;
             }
+        }
+        // AppImageLauncher's entry starts the same path, so it stays the only one.
+        if self.in_launcher_menu(&paths.file) {
+            delete(&paths.desktop)?;
+            return delete(&paths.icon);
         }
         // The icon is a nicety: an app without one still works.
         let _ = self.extract_icon(paths);
+        self.write_entry(app, paths)
+    }
+
+    fn write_entry(&self, app: &CatalogApp, paths: &AppImage) -> Result<()> {
         let icon = paths.icon.file_stem().and_then(OsStr::to_str).unwrap_or("");
         let entry = format!(
             "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={} %u\nIcon={icon}\nTerminal=false\nStartupWMClass={}\n",
@@ -957,8 +1105,16 @@ impl Linux {
             Kind::AppImage => {
                 let paths = self.appimage(app);
                 if let Some(link) = &paths.link {
-                    if fs::read_link(link).is_ok_and(|to| to == paths.file) {
+                    if fs::read_link(link).is_ok_and(|to| to == paths.file || to == paths.home) {
                         delete(link)?;
+                    }
+                }
+                for entry in launcher::entries(&self.data) {
+                    if entry.target == paths.file || entry.target == paths.home {
+                        for icon in launcher::icons(&self.data, &entry) {
+                            delete(&icon)?;
+                        }
+                        delete(&entry.desktop)?;
                     }
                 }
                 for path in [
@@ -1036,7 +1192,11 @@ impl Linux {
         match kind {
             Kind::AppImage => {
                 let paths = self.appimage(app);
-                fs::rename(&paths.previous, &paths.file).map_err(fail("restore", &paths.file))?;
+                self.remember(app, &paths)?;
+                // A moved file may be on another disk than the copy, so no plain rename.
+                let mut old = File::open(&paths.previous).map_err(fail("read", &paths.previous))?;
+                place(&mut old, &paths.file, 0o755)?;
+                delete(&paths.previous)?;
             }
             Kind::Grabbit => {
                 let _lock = self.lock_grabbit()?;
@@ -1222,6 +1382,175 @@ echo "{\"path\": \"$data/grabbit-host\"}" >"$XDG_CONFIG_HOME/chromium/NativeMess
             }
             assert!(!exists(&linux.bin().join("vortexmc")));
         }
+    }
+
+    const MD5: &str = "0123456789abcdef0123456789abcdef";
+
+    /// What "Integrate and run" does: move, rename and write a menu entry.
+    fn integrate(linux: &Linux, file: &Path, dir: &Path) -> (PathBuf, PathBuf, PathBuf) {
+        let stem = file.file_stem().unwrap().to_str().unwrap();
+        let moved = dir.join(format!("{stem}_{MD5}.AppImage"));
+        fs::create_dir_all(dir).unwrap();
+        fs::rename(file, &moved).unwrap();
+        let (desktop, icon) = menu_entry(linux, &moved);
+        (moved, desktop, icon)
+    }
+
+    fn menu_entry(linux: &Linux, target: &Path) -> (PathBuf, PathBuf) {
+        let desktop = linux
+            .data
+            .join(format!("applications/appimagekit_{MD5}-App.desktop"));
+        let text = format!(
+            "[Desktop Entry]\nName=App\nExec=\"{0}\" %u\nTryExec={0}\nX-AppImage-Identifier={MD5}\n",
+            target.display()
+        );
+        write(&desktop, &text, 0o755);
+        let icon = linux.data.join(format!(
+            "icons/hicolor/128x128/apps/appimagekit_{MD5}_app.png"
+        ));
+        write(&icon, "png", 0o644);
+        (desktop, icon)
+    }
+
+    fn digests(files: &[&Path]) -> Vec<String> {
+        files.iter().map(|f| sha256(f).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_moved_appimage_is_found_updated_rolled_back_and_removed() {
+        for id in ["vortexmc", "cueform", "vidsize"] {
+            for seen_before in [false, true] {
+                let Temp { dir, linux } = temp();
+                let app = app(id);
+                let one = fake_appimage(dir.path(), "1.0.0");
+                let two = fake_appimage(dir.path(), "2.0.0");
+                linux.install(&app, &one, "1.0.0", true).unwrap();
+                if seen_before {
+                    linux.installed(&app).unwrap();
+                }
+                let home = linux.appimage(&app).home;
+                let (moved, entry, icon) =
+                    integrate(&linux, &home, &linux.home.join("Applications"));
+
+                assert_eq!(version(&linux, &app).as_deref(), Some("1.0.0"), "{id}");
+                let paths = linux.appimage(&app);
+                assert_eq!(paths.file, moved);
+                // Only AppImageLauncher's entry is left.
+                assert!(!exists(&paths.desktop) && !exists(&paths.icon));
+                linux.open(&app).unwrap();
+
+                linux.install(&app, &two, "2.0.0", true).unwrap();
+                assert_eq!(version(&linux, &app).as_deref(), Some("2.0.0"));
+                assert_eq!(digests(&[&moved]), digests(&[&two]));
+                assert!(!exists(&paths.home) && !exists(&paths.desktop) && exists(&entry));
+                assert!(linux.has_previous(&app));
+                if id == "vortexmc" {
+                    let link = linux.bin().join("vortexmc");
+                    assert_eq!(fs::read_link(link).unwrap(), moved);
+                }
+                linux.rollback(&app).unwrap();
+                assert_eq!(version(&linux, &app).as_deref(), Some("1.0.0"));
+                assert_eq!(digests(&[&moved]), digests(&[&one]));
+
+                linux.remove(&app).unwrap();
+                assert!(linux.installed(&app).unwrap().is_none());
+                for path in [&moved, &entry, &icon, &linux.store(&app)] {
+                    assert!(!exists(path), "{}", path.display());
+                }
+                assert!(!exists(&linux.bin().join("vortexmc")));
+            }
+        }
+    }
+
+    #[test]
+    fn a_moved_appimage_that_updated_itself_is_still_the_app() {
+        for seen_before in [false, true] {
+            let Temp { dir, linux } = temp();
+            let app = app("cueform");
+            let one = fake_appimage(dir.path(), "1.0.0");
+            linux.install(&app, &one, "1.0.0", false).unwrap();
+            let home = linux.appimage(&app).home;
+            let (moved, ..) = integrate(&linux, &home, &linux.home.join("Applications"));
+            if seen_before {
+                linux.installed(&app).unwrap();
+            }
+            write(&moved, "#!/bin/sh\n# newer\n", 0o755);
+            let found = linux.installed(&app).unwrap().unwrap();
+            assert!(found.version.is_none() && found.sha256.is_some());
+            assert_eq!(linux.appimage(&app).file, moved);
+        }
+    }
+
+    #[test]
+    fn a_copy_orbit_never_installed_needs_a_release_digest() {
+        let Temp { dir, linux } = temp();
+        let app = app("cueform");
+        let release = fake_appimage(dir.path(), "1.0.0");
+        let known = digests(&[&release]);
+        let applications = linux.home.join("Applications");
+        // Names alone prove nothing.
+        for name in [
+            format!("Cueform_1.0.0_amd64_{MD5}.AppImage"),
+            format!("cueform_{MD5}.AppImage"),
+        ] {
+            write(&applications.join(&name), "#!/bin/sh\n# unrelated\n", 0o755);
+        }
+        menu_entry(
+            &linux,
+            &applications.join(format!("cueform_{MD5}.AppImage")),
+        );
+        assert!(linux.installed_knowing(&app, &known).unwrap().is_none());
+
+        let copy = applications.join(format!("Cueform_0.9_{MD5}.AppImage"));
+        fs::copy(&release, &copy).unwrap();
+        let found = linux.installed_knowing(&app, &known).unwrap().unwrap();
+        assert_eq!(found.sha256.as_ref(), known.first());
+        // Remembered, so it is opened and updated in place without the digests.
+        let two = fake_appimage(dir.path(), "2.0.0");
+        linux.install(&app, &two, "2.0.0", true).unwrap();
+        assert_eq!(digests(&[&copy]), digests(&[&two]));
+        assert!(!exists(&linux.appimage(&app).home));
+        linux.remove(&app).unwrap();
+        assert!(!exists(&copy));
+        assert!(applications
+            .join(format!("cueform_{MD5}.AppImage"))
+            .is_file());
+    }
+
+    #[test]
+    fn the_configured_folder_copies_and_stale_records() {
+        let Temp { dir, linux } = temp();
+        let app = app("vidsize");
+        let one = fake_appimage(dir.path(), "1.0.0");
+        linux.install(&app, &one, "1.0.0", false).unwrap();
+        write(
+            &linux.config.join("appimagelauncher.cfg"),
+            "[AppImageLauncher]\n# destination = /no\ndestination = ~/My Apps\n[appimagelauncherd]\n",
+            0o644,
+        );
+        let home = linux.appimage(&app).home;
+        let (moved, entry, _) = integrate(&linux, &home, &linux.home.join("My Apps"));
+        // A second, older-looking copy in the default folder: the one in the menu wins.
+        let spare = linux.home.join("Applications/vidsize.AppImage");
+        fs::create_dir_all(spare.parent().unwrap()).unwrap();
+        fs::copy(&moved, &spare).unwrap();
+        assert_eq!(version(&linux, &app).as_deref(), Some("1.0.0"));
+        assert_eq!(linux.appimage(&app).file, moved);
+
+        // Gone everywhere: the records do not make it installed.
+        for path in [&moved, &spare, &entry] {
+            fs::remove_file(path).unwrap();
+        }
+        assert!(linux.installed(&app).unwrap().is_none());
+        linux.install(&app, &one, "1.0.0", false).unwrap();
+        assert_eq!(linux.appimage(&app).file, home);
+
+        // Moved by hand: Orbit's entry follows.
+        let by_hand = linux.home.join("Applications/vidsize.AppImage");
+        fs::rename(&home, &by_hand).unwrap();
+        assert_eq!(version(&linux, &app).as_deref(), Some("1.0.0"));
+        let text = fs::read_to_string(linux.appimage(&app).desktop).unwrap();
+        assert!(text.contains(&desktop_exec(&by_hand).unwrap()), "{text}");
     }
 
     #[test]
