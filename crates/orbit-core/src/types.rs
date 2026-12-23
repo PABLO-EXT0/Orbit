@@ -57,6 +57,10 @@ impl Default for Settings {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct App {
     pub id: String,
+    /// Display name, from the catalog: apps from the remote catalog need it.
+    pub name: String,
+    /// `#rrggbb`, from the catalog.
+    pub color: String,
     pub status: Status,
     /// `None` when not installed, or installed in a version that is not recognised.
     pub installed: Option<String>,
@@ -163,6 +167,8 @@ mod tests {
             "settings": {"check": true, "ask": true, "notify": true, "auto": false, "keep": false, "wifi": true},
             "apps": [{
                 "id": "vortexmc",
+                "name": "VortexMC",
+                "color": "#f7a830",
                 "status": "update",
                 "installed": "1.3.3",
                 "newest": "1.3.4",

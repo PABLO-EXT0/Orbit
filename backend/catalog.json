@@ -6,6 +6,7 @@
     {
       "id": "vortexmc",
       "name": "VortexMC",
+      "color": "#f7a830",
       "what": "Minecraft launcher",
       "repo": "PABLO-EXT0/VortexMC-releases",
       "tag": "^v(\\d+\\.\\d+\\.\\d+)$",
@@ -30,9 +31,10 @@
     {
       "id": "ledger",
       "name": "Ledger",
+      "color": "#ff7a3d",
       "what": "Alarms, routine, money, timers",
       "repo": "PABLO-EXT0/ledger",
-      "tag": "^v(\\d+\\.\\d+\\.\\d+)$",
+      "tag": "^v(\\d+\\.\\d+(?:\\.\\d+)?\\.\\d+)$",
       "feed": {
         "kind": "ledger",
         "url": "https://github.com/PABLO-EXT0/ledger/releases/latest/download/latest.json"
@@ -49,6 +51,7 @@
     {
       "id": "cueform",
       "name": "Cueform",
+      "color": "#8593ff",
       "what": "Music player with plugins",
       "repo": "PABLO-EXT0/cueform",
       "tag": "^cueform-v(\\d+\\.\\d+\\.\\d+)$",
@@ -78,6 +81,7 @@
     {
       "id": "grabbit",
       "name": "Grabbit",
+      "color": "#ff4d8f",
       "what": "Video and playlist downloader",
       "repo": "PABLO-EXT0/grabbit",
       "tag": "^v(\\d+\\.\\d+\\.\\d+)$",
@@ -109,6 +113,7 @@
     {
       "id": "vidsize",
       "name": "VidSize",
+      "color": "#ffc845",
       "what": "Video compressor",
       "repo": "PABLO-EXT0/vidsize",
       "tag": "^vidsize-v(\\d+\\.\\d+\\.\\d+)$",
