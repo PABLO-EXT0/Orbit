@@ -5,6 +5,7 @@ use std::path::Path;
 
 use orbit_core::catalog::CatalogApp;
 use orbit_core::state::Found;
+use orbit_core::verify::Proof;
 use tauri::AppHandle;
 
 #[cfg(target_os = "android")]
@@ -55,6 +56,7 @@ mod system {
         app: &CatalogApp,
         file: &Path,
         version: &str,
+        _: &Proof,
         keep: bool,
     ) -> Result<(), String> {
         linux::install(app, file, version, keep)
@@ -90,9 +92,10 @@ mod system {
         app: &CatalogApp,
         file: &Path,
         version: &str,
+        proof: &Proof,
         keep: bool,
     ) -> Result<(), String> {
-        windows::install(app, file, version, keep)
+        windows::install(app, file, version, proof, keep)
     }
 
     pub fn open(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
@@ -125,6 +128,7 @@ mod system {
         app: &CatalogApp,
         file: &Path,
         version: &str,
+        _: &Proof,
         _keep: bool,
     ) -> Result<(), String> {
         android::install(handle, app, file, version)
@@ -158,6 +162,7 @@ mod system {
         _: &CatalogApp,
         _: &Path,
         _: &str,
+        _: &Proof,
         _: bool,
     ) -> Result<(), String> {
         Err(NO.into())

@@ -14,6 +14,8 @@ pub struct Entry {
     pub desktop: PathBuf,
     /// The AppImage it starts.
     pub target: PathBuf,
+    /// Copied from the desktop entry inside the AppImage.
+    name: Option<String>,
     identifier: Option<String>,
 }
 
@@ -59,12 +61,13 @@ pub fn entries(data: &Path) -> Vec<Entry> {
             }
             let text = fs::read_to_string(item.path()).ok()?;
             let mut inside = false;
-            let (mut target, mut identifier) = (None, None);
+            let (mut target, mut name, mut identifier) = (None, None, None);
             for line in text.lines().map(str::trim) {
                 if line.starts_with('[') {
                     inside = line == "[Desktop Entry]";
                 } else if let Some((key, value)) = line.split_once('=').filter(|_| inside) {
                     match key.trim() {
+                        "Name" => name = Some(value.trim().to_string()),
                         "TryExec" => target = Some(PathBuf::from(value.trim())),
                         // It becomes part of file names, so only an md5 is taken.
                         "X-AppImage-Identifier" => {
@@ -77,10 +80,22 @@ pub fn entries(data: &Path) -> Vec<Entry> {
             Some(Entry {
                 desktop: item.path(),
                 target: target.filter(|t| t.is_absolute())?,
+                name,
                 identifier,
             })
         })
         .collect()
+}
+
+impl Entry {
+    /// Whether the menu entry inside the AppImage was `app`'s. A second copy gets
+    /// its version added in brackets.
+    pub fn is_of(&self, app: &str) -> bool {
+        self.name.as_deref().is_some_and(|name| {
+            let name = name.split(" (").next().unwrap_or(name);
+            name.eq_ignore_ascii_case(app)
+        })
+    }
 }
 
 /// The icons that belong to one entry.

@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use orbit_core::catalog::{CatalogApp, InstallKind, Platform};
 use orbit_core::feeds::is_version;
+use orbit_core::verify::Proof;
 use winreg::enums::{
     HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
 };
@@ -62,6 +63,7 @@ pub fn install(
     app: &CatalogApp,
     file: &Path,
     version: &str,
+    proof: &Proof,
     keep_previous: bool,
 ) -> Result<(), String> {
     if !is_version(version) {
@@ -71,7 +73,7 @@ pub fn install(
         ));
     }
     let before = installed(app)?;
-    run_package(app, file, version)?;
+    run_package(app, file, version, Some(proof))?;
 
     // The app is installed now; failing to keep a copy only costs the rollback.
     // An installer that runs as administrator is never kept: the copy would sit
@@ -128,7 +130,8 @@ pub fn rollback(app: &CatalogApp) -> Result<(), String> {
             app.name
         )
     })?;
-    run_package(app, &previous.join("package"), &version)?;
+    // Never for all users, so there is no proof to check again.
+    run_package(app, &previous.join("package"), &version, None)?;
     // The old version is the current one now. Failing here only leaves a stale copy.
     let _ = restore(&cache);
     Ok(())
@@ -203,22 +206,37 @@ fn powershell() -> Command {
     command
 }
 
-/// Runs an installer or uninstaller that is for all users.
-fn run_elevated(program: &Path) -> io::Result<std::process::ExitStatus> {
-    // While Windows asks, which can take minutes, nobody may change or replace
-    // the file: others may only read it.
+/// Holds `program` so that others may only read it, then checks what is in it:
+/// it could have been swapped before the lock.
+fn lock_checked(program: &Path, proof: Option<&Proof>) -> io::Result<fs::File> {
     const FILE_SHARE_READ: u32 = 1;
-    let _locked = fs::OpenOptions::new()
+    let locked = fs::OpenOptions::new()
         .read(true)
         .share_mode(FILE_SHARE_READ)
         .open(program)?;
+    if let Some(proof) = proof {
+        proof.check_file(program).map_err(io::Error::other)?;
+    }
+    Ok(locked)
+}
+
+/// Runs an installer or uninstaller that is for all users. An installer needs its
+/// `proof`; an uninstaller sits where only an administrator can write.
+fn run_elevated(program: &Path, proof: Option<&Proof>) -> io::Result<std::process::ExitStatus> {
+    // Kept locked while Windows asks, which can take minutes.
+    let _locked = lock_checked(program, proof)?;
     let program = program.to_str().ok_or(io::ErrorKind::InvalidInput)?;
     powershell()
         .args(["-Command", &elevated_script(program)])
         .status()
 }
 
-fn run_package(app: &CatalogApp, file: &Path, version: &str) -> Result<(), String> {
+fn run_package(
+    app: &CatalogApp,
+    file: &Path,
+    version: &str,
+    proof: Option<&Proof>,
+) -> Result<(), String> {
     let kind = kind(app)?;
     if installed(app)?.is_some_and(|i| i.managed_by_system) {
         return Err(for_all_users(&app.name));
@@ -256,7 +274,10 @@ fn run_package(app: &CatalogApp, file: &Path, version: &str) -> Result<(), Strin
                 &["/S"]
             };
             let status = if per_machine(app) {
-                run_elevated(&setup)
+                let proof = proof.ok_or_else(|| {
+                    io::Error::other("there is nothing to check the installer against")
+                });
+                proof.and_then(|proof| run_elevated(&setup, Some(proof)))
             } else {
                 Command::new(&setup)
                     .args(args)
@@ -468,7 +489,7 @@ fn run_uninstaller(app: &CatalogApp) -> Result<(), String> {
         )
     };
     let status = if per_machine(app) {
-        run_elevated(&uninstaller)
+        run_elevated(&uninstaller, None)
     } else {
         Command::new(&uninstaller).args(args).status()
     }
@@ -756,6 +777,7 @@ fn restore(cache: &Path) -> io::Result<()> {
 mod tests {
     use super::*;
     use orbit_core::catalog::Catalog;
+    use sha2::{Digest, Sha256};
     use std::io::{Cursor, Write};
 
     fn app(id: &str) -> CatalogApp {
@@ -901,6 +923,27 @@ mod tests {
         assert!(entry(&key).is_none());
     }
 
+    fn sha256_of(file: &Path) -> String {
+        let digest = Sha256::digest(fs::read(file).unwrap());
+        digest.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    #[test]
+    fn only_the_proven_installer_is_run_and_it_stays_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let setup = dir.path().join("setup.exe");
+        fs::write(&setup, b"genuine").unwrap();
+        let proof = Proof::new(Some(&sha256_of(&setup)), None, None).unwrap();
+        fs::write(&setup, b"swapped").unwrap();
+        assert!(lock_checked(&setup, Some(&proof)).is_err());
+
+        fs::write(&setup, b"genuine").unwrap();
+        let locked = lock_checked(&setup, Some(&proof)).unwrap();
+        assert!(fs::write(&setup, b"swapped").is_err());
+        assert!(fs::remove_file(&setup).is_err());
+        drop(locked);
+    }
+
     /// Installs and removes a real release. On a throwaway Windows machine:
     /// set `ORBIT_TEST_APP`, `ORBIT_TEST_FILE` and `ORBIT_TEST_VERSION`, then
     /// `cargo test -p orbit real_install -- --ignored`.
@@ -911,7 +954,9 @@ mod tests {
         let app = app(&var("ORBIT_TEST_APP"));
         let file = PathBuf::from(var("ORBIT_TEST_FILE"));
         let version = var("ORBIT_TEST_VERSION");
-        install(&app, &file, &version, true).unwrap();
+        let digest = sha256_of(&file);
+        let proof = Proof::new(Some(&digest), None, None).unwrap();
+        install(&app, &file, &version, &proof, true).unwrap();
         let found = installed(&app).unwrap().unwrap();
         assert_eq!(found.version.as_deref(), Some(version.as_str()));
         program(&app).unwrap();

@@ -68,6 +68,14 @@ pub fn own_key(handle: &AppHandle) -> Option<String> {
     updater.get("pubkey")?.as_str().map(str::to_string)
 }
 
+/// The key that an app's release files are signed with, if they are.
+fn feed_key(app: &CatalogApp) -> Option<&str> {
+    match &app.feed {
+        Feed::Tauri { minisign, .. } => Some(minisign),
+        _ => None,
+    }
+}
+
 /// What happened and what to do.
 pub fn say(error: FeedError) -> String {
     match error {
@@ -343,11 +351,18 @@ impl Hub {
                 .iter()
                 .filter_map(|(id, result)| Some((*id, result.as_ref().ok()?.version.as_str())))
                 .collect();
+            // Nothing to list yet. Its feed says when that changes.
+            let unreleased: BTreeSet<&str> = releases
+                .iter()
+                .filter(|(_, result)| matches!(result, Err(FeedError::Unreleased)))
+                .map(|(id, _)| *id)
+                .collect();
             let older = join_all(
                 catalog
                     .apps
                     .iter()
                     .filter(|a| a.platforms.contains_key(&platform))
+                    .filter(|a| !unreleased.contains(a.id.as_str()))
                     .filter(|a| {
                         let cached = histories.get(&a.id);
                         !newest
@@ -616,7 +631,7 @@ impl Hub {
             Step::Install
         };
         self.progress(&app.id, step, 0, 0);
-        let result = self.place(app, &file, &release.version).await;
+        let result = self.place(app, &file, &release).await;
         let _ = tokio::fs::remove_file(&file).await;
         self.rescan(app).await;
         result?;
@@ -644,13 +659,24 @@ impl Hub {
         Ok(())
     }
 
-    async fn place(&self, app: &CatalogApp, file: &Path, version: &str) -> Result<(), String> {
+    async fn place(
+        &self,
+        app: &CatalogApp,
+        file: &Path,
+        release: &FeedRelease,
+    ) -> Result<(), String> {
+        // Windows checks the file again before it runs as an administrator.
+        let proof =
+            Proof::for_release(release, feed_key(app)).map_err(|e| say(FeedError::Proof(e)))?;
         let keep = self.data().store.settings.keep;
         let handle = self.handle.clone();
-        let (app, file, version) = (app.clone(), file.to_path_buf(), version.to_string());
-        tokio::task::spawn_blocking(move || platform::install(&handle, &app, &file, &version, keep))
-            .await
-            .map_err(|_| "The install stopped unexpectedly. Try again.".to_string())?
+        let (app, file) = (app.clone(), file.to_path_buf());
+        let version = release.version.clone();
+        tokio::task::spawn_blocking(move || {
+            platform::install(&handle, &app, &file, &version, &proof, keep)
+        })
+        .await
+        .map_err(|_| "The install stopped unexpectedly. Try again.".to_string())?
     }
 
     /// Reads the feed afresh, then downloads and verifies.
@@ -678,11 +704,10 @@ impl Hub {
                 app.name
             ));
         }
-        let key = match &app.feed {
-            Feed::Tauri { minisign, .. } => Some(minisign.as_str()),
-            _ => None,
-        };
-        let file = self.download(app, &release, key).await.map_err(say)?;
+        let file = self
+            .download(app, &release, feed_key(app))
+            .await
+            .map_err(say)?;
         Ok((release, file))
     }
 

@@ -536,8 +536,14 @@ impl Linux {
                 let hash = sha256(&path).ok()?;
                 let proof = if hash == record.sha256 {
                     4
-                } else if !record.sha256.is_empty() && launcher::renamed_from(file, stem) {
-                    // Orbit's own file, updated by the app since the move.
+                } else if !record.sha256.is_empty()
+                    && launcher::renamed_from(file, stem)
+                    && entries
+                        .iter()
+                        .any(|e| e.target == path && e.is_of(&app.name))
+                {
+                    // Orbit's own file, updated by the app since the move. The name
+                    // alone is not enough: AppImageLauncher's entry must say so too.
                     3
                 } else if record
                     .previous
@@ -1392,16 +1398,18 @@ echo "{\"path\": \"$data/grabbit-host\"}" >"$XDG_CONFIG_HOME/chromium/NativeMess
         let moved = dir.join(format!("{stem}_{MD5}.AppImage"));
         fs::create_dir_all(dir).unwrap();
         fs::rename(file, &moved).unwrap();
-        let (desktop, icon) = menu_entry(linux, &moved);
+        // The entry inside the app's own AppImage is what gets copied.
+        let id = stem.split('_').next().unwrap();
+        let (desktop, icon) = menu_entry(linux, &moved, &id.to_uppercase());
         (moved, desktop, icon)
     }
 
-    fn menu_entry(linux: &Linux, target: &Path) -> (PathBuf, PathBuf) {
+    fn menu_entry(linux: &Linux, target: &Path, name: &str) -> (PathBuf, PathBuf) {
         let desktop = linux
             .data
             .join(format!("applications/appimagekit_{MD5}-App.desktop"));
         let text = format!(
-            "[Desktop Entry]\nName=App\nExec=\"{0}\" %u\nTryExec={0}\nX-AppImage-Identifier={MD5}\n",
+            "[Desktop Entry]\nName={name}\nExec=\"{0}\" %u\nTryExec={0}\nX-AppImage-Identifier={MD5}\n",
             target.display()
         );
         write(&desktop, &text, 0o755);
@@ -1482,6 +1490,30 @@ echo "{\"path\": \"$data/grabbit-host\"}" >"$XDG_CONFIG_HOME/chromium/NativeMess
     }
 
     #[test]
+    fn a_renamed_file_is_not_the_app_for_its_name() {
+        let Temp { dir, linux } = temp();
+        let app = app("cueform");
+        let one = fake_appimage(dir.path(), "1.0.0");
+        linux.install(&app, &one, "1.0.0", false).unwrap();
+        let home = linux.appimage(&app).home;
+        fs::remove_file(&home).unwrap();
+        let other = linux
+            .home
+            .join(format!("Applications/cueform_{MD5}.AppImage"));
+        write(&other, "#!/bin/sh\n# unrelated\n", 0o755);
+        // Neither alone nor with the entry of another program.
+        for entry_name in [None, Some("Cueform Studio")] {
+            if let Some(name) = entry_name {
+                menu_entry(&linux, &other, name);
+            }
+            assert!(linux.installed(&app).unwrap().is_none());
+            assert_eq!(linux.appimage(&app).file, home);
+        }
+        linux.remove(&app).unwrap();
+        assert!(other.is_file());
+    }
+
+    #[test]
     fn a_copy_orbit_never_installed_needs_a_release_digest() {
         let Temp { dir, linux } = temp();
         let app = app("cueform");
@@ -1498,6 +1530,7 @@ echo "{\"path\": \"$data/grabbit-host\"}" >"$XDG_CONFIG_HOME/chromium/NativeMess
         menu_entry(
             &linux,
             &applications.join(format!("cueform_{MD5}.AppImage")),
+            "Something else",
         );
         assert!(linux.installed_knowing(&app, &known).unwrap().is_none());
 

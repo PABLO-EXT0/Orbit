@@ -84,6 +84,8 @@ mod system {
             package: Some(package),
             cert_sha256: Some(cert),
             min_sdk: None,
+            per_machine: false,
+            remove_note: None,
         };
         Ok(CatalogApp {
             id: "orbit".into(),
