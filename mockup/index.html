@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit mockup</title>
+<link rel="stylesheet" href="base.css"><link rel="stylesheet" href="orbit.css">
+<style>
+:root{color-scheme:light dark;--pg:light-dark(#fff,#141416);--tx:light-dark(#141416,#f1f1f3);--mu:light-dark(#55555d,#a9a9b3);--ln:light-dark(#dcdce1,#36363d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--pg);color:var(--tx);font:16px/1.5 'Instrument Sans',system-ui,sans-serif;overflow-x:clip}
+.top{padding:22px max(16px,3vw) 14px;display:grid;gap:14px}
+.top h1{font:700 26px/1.15 'Instrument Sans',system-ui,sans-serif;margin:0}
+.ctl{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;font-size:15px}.ctl div{display:flex;gap:6px;flex-wrap:wrap}.ctl button{padding:0 14px;min-height:40px;font:inherit;color:inherit;background:none;border:1px solid var(--ln);border-radius:10px;cursor:pointer}.ctl button[aria-pressed=true]{background:var(--tx);color:var(--pg)}
+button:focus-visible{outline:3px solid #5b8cff;outline-offset:2px}
+#stage{display:flex;gap:24px;justify-content:center;padding:6px max(16px,3vw) 24px;align-items:flex-start}
+.fit{position:relative;flex:none;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px var(--ln),0 18px 40px -18px #0008}.fit.phone{border-radius:34px;box-shadow:0 0 0 7px #0b0b0d,0 18px 40px -18px #0008}
+.fit>.screen{position:absolute;left:0;top:0;transform-origin:0 0}.fit[hidden]{display:none}
+.note{margin:0;padding:0 max(16px,3vw) 32px;color:var(--mu);font-size:14px;max-width:90ch}
+@media(max-width:760px){.top h1{font-size:22px}#stage{overflow-x:auto;justify-content:safe center}}
+</style>
+</head>
+<body>
+<div class="top"><h1>Orbit</h1>
+<div class="ctl"><div id="dev" role="group" aria-label="Device"></div><div id="start" role="group" aria-label="Example"></div></div></div>
+<div id="stage"></div>
+<p class="note">Everything clicks. Version numbers, dates and download sizes are the real ones; what is installed, and the progress, are examples. No app is downloaded.</p>
+<script src="data.js"></script><script src="core.js"></script><script src="orbit.js"></script>
+<script>
+{
+  const $ = i => document.getElementById(i), stage = $('stage');
+  let cur = 'orbit', dev = innerWidth < 900 ? 'phone' : 'both', made = {};
+  const group = (el, items, on, f) => { el.innerHTML = items.map(([k, t, p]) => `<button data-k="${k}" aria-pressed="${k === on}">${p ? `<b>${t}</b><span>${p}</span>` : t}</button>`).join(''); el.onclick = e => { const b = e.target.closest('button'); if (b) f(b.dataset.k); }; };
+  function draw() {
+    group($('dev'), [['both', 'Both'], ['pc', 'PC'], ['phone', 'Phone']], dev, k => { dev = k; draw(); });
+    group($('start'), [['updates', 'Updates'], ['first', 'First start'], ['offline', 'No internet']], State.start, k => { reset(k); SCREENS.length = 0; stage.innerHTML = ''; made = {}; draw(); });
+    for (const d of ['pc', 'phone']) if (!made[cur + d] && (dev === 'both' || dev === d)) { const f = document.createElement('div'), e = document.createElement('div'); f.className = 'fit ' + d; f.append(e); stage.append(f); made[cur + d] = f; f.s = new Screen(e, d, cur); }
+    for (const k in made) made[k].hidden = !(k.startsWith(cur) && (dev === 'both' || k.endsWith(dev)));
+    if (made[cur + 'pc'] && made[cur + 'phone']) stage.append(made[cur + 'pc'], made[cur + 'phone']);
+    fit(); for (const k in made) if (!made[k].hidden) made[k].s.sync();
+  }
+  function fit() {
+    const w = Math.min(document.documentElement.clientWidth, 1900) - 2 * Math.max(16, innerWidth * .03) - 14;
+    const both = Math.max(.42, Math.min(1.05, (w - 24) / 1570));
+    for (const k in made) { const pc = k.endsWith('pc'), W = pc ? 1180 : 390, H = pc ? 730 : 800; const z = dev === 'both' ? (pc ? both : both * 730 / 800) : pc ? Math.max(.62, Math.min(1.25, w / W)) : Math.min(1, w / W);
+      made[k].style.width = W * z + 'px'; made[k].style.height = H * z + 'px'; made[k].firstChild.style.transform = `scale(${z})`; }
+  }
+  addEventListener('resize', fit);
+  draw();
+}
+</script>
+</body></html>

@@ -1,0 +1,20 @@
+{
+  "version": "0.1.87",
+  "notes": "- Merge pull request #64 from PABLO-EXT0/claude/project-thread-8c96t0 (fc8a485)\n- Merge PR 62: desktop video (17a5c25)\n- fix(video): wait and retry a video link refused with 403 (5d729ca)\n- Merge PR 61: wait for new YouTube links (336cb40)\n- Merge PR 63: new tape (c3dbc70)\n- Merge PR 60: lyrics sync (6853e9c)\n- Merge the lyrics sync fix into the new tape (2ac6b4d)\n- Replace the tape zoom switches with the Stack and Big words designs (466a641)\n- fix(video): show video on Linux desktop and follow seeks (50d4142)\n- fix(audio): wait for a new YouTube link instead of skipping the picked song (c870c70)",
+  "pub_date": "2026-12-22T14:06:03Z",
+  "platforms": {
+    "linux-x86_64": {
+      "url": "https://github.com/PABLO-EXT0/Cueform/releases/download/cueform-v0.1.87/Cueform_0.1.87_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdUFWL2ZGYlVtR01aVmhVSGRGNDNCTmdrNm00NkJPVWxJYXVSUjB0elNMcnNhbm9BaFhIWkNGd252N0ZoVEtTS0t3RjdVVjlqajliM2ZBRkVOVG51NThGWUVQU00yMUFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTQ3OTgwCWZpbGU6Q3VlZm9ybV8wLjEuODdfYW1kNjQuQXBwSW1hZ2UKTDltOFBGVWR0UlFDTDFBcG1tT3k0TUp3ak8xWUJ3eFJpWlJJWDExNzIrV1YyRzUvOUNWb1lINlBmd0hjMUFCL2grU0tvTDMvZEZ5Y0xiUFhVRDk4RFE9PQo="
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/PABLO-EXT0/Cueform/releases/download/cueform-v0.1.87/Cueform_0.1.87_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTdUFWL2ZGYlVtR0YwTk1xZzVxUXFHSVdCK3lQV0txZmFHUmNXUXpDZHZhSTI0SlpuMWJMdjYxVXppeG10TXdCbDZOU1NZNmtLcnQzVTZ1RWpTR2ZGYUNid0k2WlIzNmdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTQ3OTQ1CWZpbGU6Q3VlZm9ybV8wLjEuODdfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS44NwpSQzBJNFNUVVNoRjVuQTNGcFFiL3ZsZ0Q0VHRSSFNTRlp2bG52MFdiN01JZXM5ZjRGZUs5dk5Reks1QThXVjh1V1BWMk5uc2hUWmdQaUo2Zmo1cWRCUT09Cg=="
+    },
+    "android-aarch64": {
+      "url": "https://github.com/PABLO-EXT0/Cueform/releases/download/cueform-v0.1.87/Cueform-0.1.87-android-arm64.apk",
+      "signature": "",
+      "sha256": "13bcc334c1104bf503f94a786cdb39b4a3173bdc93aa6fdae3526cf5255ccfec"
+    }
+  }
+}
