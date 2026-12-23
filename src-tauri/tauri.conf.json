@@ -1,0 +1,46 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Orbit",
+  "version": "0.1.0",
+  "identifier": "space.vortexmc.orbit",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Orbit",
+        "width": 1180,
+        "height": 730,
+        "minWidth": 360,
+        "minHeight": 560,
+        "backgroundColor": "#04262b"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; frame-src 'none'; form-action 'none'",
+      "dangerousDisableAssetCspModification": ["style-src"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFNjkyRkQ2QzYzQjFCMUQKUldRZEd6dkcxaTlwdnRxSDc3L3BKSThPdk1IaUo5QlUyQWtHellHVThYazZXU2JsU0dML3gwbEsK",
+      "endpoints": [
+        "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-channel/latest.json"
+      ]
+    }
+  }
+}

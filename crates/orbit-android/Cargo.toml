@@ -1,0 +1,15 @@
+[package]
+name = "orbit-android"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+links = "orbit-android"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }
+
+[dependencies]
+tauri = "2"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

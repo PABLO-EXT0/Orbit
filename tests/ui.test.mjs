@@ -1,0 +1,108 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import vm from 'node:vm';
+
+const ui = new URL('../ui/', import.meta.url);
+const read = name => readFileSync(new URL(name, ui), 'utf8');
+const html = read('index.html');
+const scripts = [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1]);
+const load = () => {
+  const ctx = vm.createContext({ structuredClone, setTimeout, setInterval, clearInterval });
+  vm.runInContext(read('model.js') + read('demo.js') +
+    ';globalThis.out = { mb, cleanColor, dayText, headline, line, action, stepText, fraction, totalText, demoSnapshot, demoBackend }', ctx);
+  return ctx.out;
+};
+const plain = value => JSON.parse(JSON.stringify(value)); // out of the vm's realm
+const STATUSES = ['none', 'absent', 'update', 'ok', 'busy', 'fail', 'unknown'];
+
+test('index.html has no inline script, so the strict CSP holds', () => {
+  assert.equal(html.match(/<script\b/g).length, scripts.length);
+  assert.doesNotMatch(html, /<style\b|\son[a-z]+=/);
+});
+
+test('every script parses and no two declare the same name', () => {
+  // Classic scripts share one global scope, which joining them reproduces
+  new vm.Script(scripts.map(read).join('\n;\n'));
+  assert.deepEqual(readdirSync(ui).filter(f => f.endsWith('.js')).sort(), [...scripts].sort());
+});
+
+test('no script turns text into HTML', () => {
+  for (const s of scripts) assert.doesNotMatch(read(s), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/, s);
+});
+
+test('commands carry only app ids and setting names', () => {
+  const sent = [...read('core.js').matchAll(/(?:send|call)\('\w+'(?:, ([^)]*))?\)/g)].map(m => m[1]).filter(Boolean);
+  assert.ok(sent.length > 5);
+  for (const args of sent) assert.ok(['{ id }', '{ key, value: e.target.checked }'].includes(args), args);
+});
+
+test('the demo shows every status on both devices, in the shape of types.rs', () => {
+  const { demoSnapshot } = load();
+  for (const device of ['pc', 'phone']) {
+    const snap = demoSnapshot('states', device);
+    assert.deepEqual([...new Set(snap.apps.map(a => a.status))].sort(), [...STATUSES].sort());
+    assert.deepEqual(Object.keys(snap).sort(), ['apps', 'checked_at', 'device', 'log', 'online', 'orbit_update', 'orbit_version', 'settings']);
+    for (const a of snap.apps)
+      assert.deepEqual(Object.keys(a).sort(), ['color', 'error', 'has_previous', 'id', 'installed', 'name', 'newest', 'releases', 'size', 'status', 'system']);
+  }
+  assert.equal(demoSnapshot('offline', 'pc').online, false);
+});
+
+test('every status has words and a button', () => {
+  const { demoSnapshot, line, action } = load();
+  for (const device of ['pc', 'phone'])
+    for (const app of demoSnapshot('states', device).apps) {
+      assert.ok(line(app, device), app.status);
+      assert.ok(action(app, device)[1], app.status);
+    }
+  assert.equal(action({ status: 'unknown' }, 'pc')[1], 'Update');
+  assert.equal(action({ status: 'absent', newest: null }, 'pc')[0], null);
+});
+
+test('headlines', () => {
+  const { demoSnapshot, headline } = load();
+  assert.equal(headline(demoSnapshot('updates', 'pc'))[0], 'Two updates');
+  assert.equal(headline(demoSnapshot('first', 'pc'))[0], 'Nothing here yet');
+  assert.equal(headline(demoSnapshot('states', 'pc'))[0], 'Working on one app');
+  const off = headline(demoSnapshot('offline', 'phone'));
+  assert.equal(off[0], 'No internet');
+  assert.match(off[1], /still open\. Last checked/);
+});
+
+test('sizes, progress and untrusted values', () => {
+  const { mb, totalText, stepText, fraction, cleanColor, dayText } = load();
+  assert.equal(mb(33163768), '33 MB');
+  assert.equal(mb(2100000), '2.1 MB');
+  assert.equal(mb(null), 'size unknown');
+  assert.equal(totalText(plain([{ size: 5e7 }, { size: null }])), 'at least 50 MB');
+  assert.equal(stepText({ step: 'download', done: 5e6, total: 1e7 }), '5.0 MB of 10 MB');
+  assert.equal(fraction({ step: 'download', done: 1e7, total: 1e7 }), .9);
+  assert.equal(stepText(undefined), 'Starting');
+  assert.equal(cleanColor('red;background:url(x)'), '#8fb8b4');
+  assert.equal(dayText('<b>'), '');
+  assert.equal(dayText('2026-12-22'), '22 Dec');
+});
+
+test('the demo backend answers the commands of PLAN.md', async () => {
+  const { demoBackend } = load();
+  const backend = demoBackend('updates', 'pc'), states = [];
+  await backend.on('state', s => states.push(plain(s)));
+  await backend.call('remove', { id: 'vortexmc' });
+  assert.equal(states.at(-1).apps.find(a => a.id === 'vortexmc').status, 'absent');
+  await backend.call('set_setting', { key: 'keep', value: true });
+  assert.equal((await backend.call('snapshot')).settings.keep, true);
+  await backend.call('install', { id: 'cueform' });
+  assert.equal(states.at(-1).apps.find(a => a.id === 'cueform').status, 'busy');
+  await backend.call('cancel', { id: 'cueform' });
+  assert.equal(states.at(-1).apps.find(a => a.id === 'cueform').status, 'update');
+});
+
+test('every app with artwork has its pictures', () => {
+  const ctx = vm.createContext({ matchMedia: () => ({}) });
+  vm.runInContext(read('core.js') + ';globalThis.out = ART', ctx);
+  for (const [id, a] of Object.entries(ctx.out)) {
+    for (const file of [`img/icon-${id}.${a.icon}`, `img/world-${id}.webp`, ...a.shots.map(d => `img/shot-${id}-${d}.webp`)])
+      assert.ok(existsSync(new URL(file, ui)), file);
+  }
+});

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+    <!-- "Download on Wi-Fi only" and the one notification about updates. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <!-- The catalog's Android apps. A package missing here cannot be seen. -->
+    <queries>
+        <package android:name="com.daygroups.app" />
+        <package android:name="com.cueform" />
+        <package android:name="com.grabbit.android" />
+        <package android:name="com.vidsize.app" />
+    </queries>
+
+    <application>
+        <receiver
+            android:name=".StatusReceiver"
+            android:exported="false" />
+    </application>
+
+</manifest>

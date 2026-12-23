@@ -1,0 +1,20 @@
+{
+  "format": "vortexmc-update",
+  "version": "1.3.4",
+  "released": "2026-12-22",
+  "notes": "### Added\n- **A new look, Skylands:** The whole launcher is redrawn. Each instance is a floating island, the scenery changes every day, and the colours follow it.\n- **Your own servers:** Create and run a Minecraft server on this computer from the Servers page.\n- **Player page:** Skins and accounts are on one page. The catalog shows whole skins in 3D, and a skin you choose shows at once.\n- **Horizon progress:** A bar at the top of every page shows how far a Horizon build is and says when it is ready to play.\n- **Sidebar editing:** Drag pages and instances into the order you like, or hide them.\n\n### Changed\n- **Horizon builds:** Use switches the build of the instance you choose, and each build says which instances use it. Modded instances need Build mods again after a switch.\n- **Notifications:** Each one says what happened, to which instance, and how long it took.\n- **Settings:** Theme presets, dimming and opacity now take effect. Settings that did nothing are removed.\n- **Accent colour:** The accent follows your wallpaper after this update. To keep one colour, pick it in Settings.\n\n### Fixed\n- **Pop-ups:** Text no longer runs out of its box or gets cut off.\n- **Accounts:** The name and skin change as soon as you switch account.\n- **Settings file:** A settings file that is busy or cannot be read is left as it is instead of being replaced.\n- **Security:** Two libraries that read downloaded data are updated to versions with security fixes.\n",
+  "assets": {
+    "windows-x64": {
+      "name": "VortexMC-1.3.4-setup.exe",
+      "kind": "installer",
+      "size": 21984364,
+      "sha256": "0555c4c95c920a526573e9528e30e62c9dbf40e848845429702068a3816e7d71"
+    },
+    "linux-x64": {
+      "name": "VortexMC-1.3.4-x86_64.AppImage",
+      "kind": "appimage",
+      "size": 33163768,
+      "sha256": "e3f8cb910206fe85781defa5c627961f6c90bd5332ccd8b46f63960af4c33fd0"
+    }
+  }
+}

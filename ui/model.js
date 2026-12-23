@@ -1,0 +1,81 @@
+/* What a snapshot means, in words and numbers. No DOM here, so tests can run it.
+   The shapes are those of crates/orbit-core/src/types.rs. */
+const BIG = 100e6; // "Ask before big downloads"
+const DEV = { pc: 'this PC', phone: 'this phone' }, OTHER = { pc: 'On your phone', phone: 'On your PC' };
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+const mb = bytes => bytes == null ? 'size unknown' : (bytes < 1e7 ? (bytes / 1e6).toFixed(1) : Math.round(bytes / 1e6)) + ' MB';
+const cleanColor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : '#8fb8b4';
+const dayText = date => { const m = /^\d{4}-(\d\d)-(\d\d)$/.exec(date ?? ''); return m && MONTHS[m[1] - 1] ? `${+m[2]} ${MONTHS[m[1] - 1]}` : ''; };
+const clock = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+function whenText(at, now = Date.now()) { // at is in Unix seconds
+  const d = new Date(at * 1000), n = new Date(now), days = Math.round((new Date(n).setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
+  if (now - d < 6e4) return 'Just now';
+  return days === 0 ? 'Today, ' + clock(d) : days === 1 ? 'Yesterday' : `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}
+function checkedText(at, now = Date.now()) {
+  if (at == null) return 'Not checked yet.';
+  const w = whenText(at, now);
+  if (w === 'Just now') return 'Checked just now.';
+  return w.startsWith('Today') ? `Last checked at ${clock(new Date(at * 1000))}.` : `Last checked ${w === 'Yesterday' ? 'yesterday' : w}.`;
+}
+
+const hasUpdate = a => a.status === 'update' || a.status === 'unknown';
+/* On the device: it can be opened and removed. A failed job leaves the old version in place. */
+const isInstalled = a => ['ok', 'update', 'unknown'].includes(a.status) || (['fail', 'busy'].includes(a.status) && a.installed != null);
+const wants = snap => snap.apps.filter(hasUpdate);
+/* "87 MB", or "at least 87 MB" when a feed gave no size */
+function totalText(apps) {
+  const known = apps.filter(a => a.size != null), sum = known.reduce((n, a) => n + a.size, 0);
+  if (!known.length) return 'size unknown';
+  return (known.length < apps.length ? 'at least ' : '') + mb(sum);
+}
+
+/* p is the last progress event of this app, if any */
+function stepText(p) {
+  if (p?.step === 'download') return p.total ? `${mb(p.done)} of ${mb(p.total)}` : 'Downloading';
+  return { verify: 'Checking the file', install: 'Installing', confirm: 'Waiting for you' }[p?.step] ?? 'Starting';
+}
+function fraction(p) {
+  if (p?.step === 'download') return p.total ? Math.min(1, p.done / p.total) * .9 : 0;
+  return { verify: .92, install: .96, confirm: .98 }[p?.step] ?? 0;
+}
+
+function line(app, device, progress) { // one short sentence on where an app stands
+  return {
+    none: OTHER[device],
+    absent: app.newest == null ? 'Not installed' : 'Not installed, ' + mb(app.size),
+    update: `${app.newest ?? 'An update'} is ready`,
+    ok: app.installed ?? 'Installed',
+    busy: stepText(progress),
+    fail: 'Failed',
+    unknown: 'Unknown version',
+  }[app.status] ?? '';
+}
+
+function headline(snap, progress = {}, now = Date.now()) {
+  const w = wants(snap), count = s => snap.apps.filter(a => a.status === s).length, busy = count('busy'), failed = count('fail');
+  if (busy) return ['Working on ' + (busy === 1 ? 'one app' : busy + ' apps'), 'You can keep using the others.'];
+  if (!snap.online) return ['No internet', 'Your installed apps still open. ' + checkedText(snap.checked_at, now)];
+  if (w.length) {
+    const n = ['', 'One', 'Two', 'Three', 'Four', 'Five'][w.length] ?? w.length;
+    return [`${n} update${w.length > 1 ? 's' : ''}`, `${w.map(a => a.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}. ${totalText(w).replace(/^./, c => c.toUpperCase())} to download.`];
+  }
+  if (failed) return [failed === 1 ? 'One app failed' : failed + ' apps failed', 'Open it to see what to do.'];
+  if (snap.checked_at == null) return ['Not checked yet', 'Orbit has not read the app list.'];
+  if (!snap.apps.some(isInstalled)) return ['Nothing here yet', 'Pick the first app to install.'];
+  return ['All up to date', checkedText(snap.checked_at, now)];
+}
+
+/* The one main button of an app: [command, label]. A null command cannot be pressed. */
+function action(app, device) {
+  return {
+    none: [null, OTHER[device]],
+    absent: app.newest == null ? [null, 'Not checked yet'] : ['install', 'Install'],
+    update: ['install', 'Update'],
+    unknown: ['install', 'Update'],
+    ok: ['open', 'Open'],
+    busy: ['cancel', 'Starting'],
+    fail: ['install', 'Try again'],
+  }[app.status] ?? [null, ''];
+}

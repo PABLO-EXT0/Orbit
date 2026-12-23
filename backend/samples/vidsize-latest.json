@@ -1,0 +1,20 @@
+{
+  "version": "0.1.10",
+  "notes": "- New: pause all and start all, progress on every tab, delete the original once you confirm the copy (df4d53a)\n- Merge delete-originals (PR 12) with pause all and start all (2c831d0)\n- Merge branch 'pr11' into HEAD (26f87a8)\n- Show progress on every tab while pressing (c8d8025)\n- Delete the original once the person confirms the new copy (c4bf997)\n- fix: the bar on other tabs says Paused after Pause all (6034dea)\n- Merge branch 'claude/project-thread-fgkn31' of https://github.com/PABLO-EXT0/VidSize into claude/project-thread-457yjl (9c75b26)\n- feat: pause all and start all (6c9eee0)\n- Show progress on Shelf and Settings, and keep the screen drawing there while pressing (08f3f1c)\n- Merge pull request #9 (remove a temporary test) (28f9404)",
+  "pub_date": "2026-12-22T11:42:17Z",
+  "platforms": {
+    "linux-x86_64": {
+      "url": "https://github.com/PABLO-EXT0/VidSize/releases/download/vidsize-v0.1.10/VidSize_0.1.10_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTN2hsck1QT1ZRUUUyVWU0d1JwUFBvNkNuYWc4VXZOQkJDa1pETnM1MDFudTR2YmdpTS9nK3QvMytSTXNoZHRNajkreE5tZjRzYkNGdm1FRFNKRkF0VW1SOHlwYjNYVUFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTM5NzM2CWZpbGU6VmlkU2l6ZV8wLjEuMTBfYW1kNjQuQXBwSW1hZ2UKbjI4bG4rMUxUVXdBL21URVpHVFo5UWV5RzhuY1R4UkRiZU84NEJuOHRWZjYyTHNHLzlXb21DUG9wN0F5UDV1SDBaR084bVc0L1p6bU9kUFFhY1pqQ1E9PQo="
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/PABLO-EXT0/VidSize/releases/download/vidsize-v0.1.10/VidSize_0.1.10_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTN2hsck1QT1ZRUUt4cVBaUTVSMVZSMUdvMTFhTXM0NTU3blpIOU0rZGkrUXhCckhjSHNjWjFuM1R4MWl1RHZaUzBQdFAxYWFDdklKQ0xHclNEN3BSU1NBaVMxNTFKTmdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTM5NzM3CWZpbGU6VmlkU2l6ZV8wLjEuMTBfeDY0LXNldHVwLmV4ZQpMT1FGNHR3d0wzamZEV05ObjdwOVF1MTRsUFdQNXRDSUExY2d4ZkNQMjBQeDJWKy9iNzgxN3ZzeVY4R2xIU29JVEwxSkJhV0RydVhUd2VDakwyWXRDZz09Cg=="
+    },
+    "android-aarch64": {
+      "url": "https://github.com/PABLO-EXT0/VidSize/releases/download/vidsize-v0.1.10/VidSize-0.1.10-android-arm64.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTN2hsck1QT1ZRUUJEMlArQzdPZ1ZrejlJUGo0SjdYYVJwRURsU0hsRnhiVHdEOFp6QWFzaGE2aEdWcE5vU2lFRkN2T0ZNd0lOZC82S3dqa0M4cWxHeXNWVTJsUkFLZkFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTM5NzM3CWZpbGU6VmlkU2l6ZS0wLjEuMTAtYW5kcm9pZC1hcm02NC5hcGsKZm5kUTAyTUpnMU9PdFVCZTdkM1NicWRwaGg5YlM1WXBXR1h6NVFsbWJIYXA3QW55ellCUDVISHVBbDErUkJjaHJFbGR2RW9KV2VCNTlReVM4MW85QVE9PQo=",
+      "sha256": "33c132358e8d90ab5f9a625ee36933b4ecdb42e5a83216465e94847070da6b72"
+    }
+  }
+}

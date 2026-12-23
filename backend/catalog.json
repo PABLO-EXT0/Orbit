@@ -1,0 +1,144 @@
+{
+  "format": "orbit-catalog",
+  "serial": 1,
+  "updated": "2026-12-23",
+  "apps": [
+    {
+      "id": "vortexmc",
+      "name": "VortexMC",
+      "color": "#f7a830",
+      "what": "Minecraft launcher",
+      "repo": "PABLO-EXT0/VortexMC-releases",
+      "tag": "^v(\\d+\\.\\d+\\.\\d+)$",
+      "feed": {
+        "kind": "vortexmc",
+        "url": "https://github.com/PABLO-EXT0/VortexMC-releases/releases/latest/download/update.json",
+        "signature_url": "https://github.com/PABLO-EXT0/VortexMC-releases/releases/latest/download/update.json.sig",
+        "ed25519": "iTd8FgCbEXimze0Az/HGM6ZB/H3vlogAz6/GUTAfuvo="
+      },
+      "platforms": {
+        "linux-x64": {
+          "key": "linux-x64",
+          "kind": "appimage"
+        },
+        "windows-x64": {
+          "key": "windows-x64",
+          "kind": "inno",
+          "app_id": "{6B0A4C1E-3F4D-4E57-9A52-7C1D8E2B90A4}"
+        }
+      }
+    },
+    {
+      "id": "ledger",
+      "name": "Ledger",
+      "color": "#ff7a3d",
+      "what": "Alarms, routine, money, timers",
+      "repo": "PABLO-EXT0/ledger",
+      "tag": "^v(\\d+\\.\\d+(?:\\.\\d+)?\\.\\d+)$",
+      "feed": {
+        "kind": "ledger",
+        "url": "https://github.com/PABLO-EXT0/ledger/releases/latest/download/latest.json"
+      },
+      "platforms": {
+        "android": {
+          "kind": "apk",
+          "package": "com.daygroups.app",
+          "cert_sha256": "51a7df716da2a57aa8d06980b65408a113f042d1b98db9dd3c3451d5b95aa2cf",
+          "min_sdk": 26
+        }
+      }
+    },
+    {
+      "id": "cueform",
+      "name": "Cueform",
+      "color": "#8593ff",
+      "what": "Music player with plugins",
+      "repo": "PABLO-EXT0/cueform",
+      "tag": "^cueform-v(\\d+\\.\\d+\\.\\d+)$",
+      "feed": {
+        "kind": "tauri",
+        "url": "https://github.com/PABLO-EXT0/cueform/releases/download/cueform-channel/latest.json",
+        "minisign": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE4MjZCNTE1REY1RjAxQUUKUldTdUFWL2ZGYlVtR0xBTnczQ3NvMEVaeSsvVFBzRnkzNmc0a3JkQ0FYRXdhVHFQQ0tIbjR4bmQK"
+      },
+      "platforms": {
+        "linux-x64": {
+          "key": "linux-x86_64",
+          "kind": "appimage"
+        },
+        "windows-x64": {
+          "key": "windows-x86_64",
+          "kind": "nsis"
+        },
+        "android": {
+          "key": "android-aarch64",
+          "kind": "apk",
+          "package": "com.cueform",
+          "cert_sha256": "4337c2e515b4c37174f49f9c38f9750d0013e4fd415b341fa8781636bde32314",
+          "min_sdk": 24
+        }
+      }
+    },
+    {
+      "id": "grabbit",
+      "name": "Grabbit",
+      "color": "#ff4d8f",
+      "what": "Video and playlist downloader",
+      "repo": "PABLO-EXT0/grabbit",
+      "tag": "^v(\\d+\\.\\d+\\.\\d+)$",
+      "feed": {
+        "kind": "sums",
+        "url": "https://github.com/PABLO-EXT0/grabbit/releases/latest/download/SHA256SUMS",
+        "signature_url": "https://github.com/PABLO-EXT0/grabbit/releases/latest/download/SHA256SUMS.sig",
+        "rsa_modulus": "9776674001b09776fc0edff20c403a9c4c6cade50828f92669dda3c95f50a281f85b1c10c6d0db85bb8c064182be60cbc42b3b20ac5c959d313105cb6d46884c8377eec4d024fb0a154e647563eb489c7fc1d37c3b73f826d4606ed229c8da514ac91474631365c7e5d486c59639bcda547c208571caebf0bdfbe438db2ad2527d14624e034ef9dbcba0b0d52dfb164236d1e6196d26977b0a39dab6c09b2e3eff8d3294e23adc8189687ecd890c65da5b11104b31207992a738914655e56f400663b49d8a9ad3a770ce981ec0d27b1a7312676fc7f715e75b1cd133831f49354f35362b975373e650e2eb801f4ee1794d7fe18828ecc76b0d2f2c2e106324e1d63be1ef31556eff4a63f068f5362944d36610c9f87b3e50329f8dc43c1600f13cc213439398b05387b48e09aa2f74d161b1ef79870f5972825059baf7f3f6b288635f6079cba14476c526d4a91b136a8c70da06e6bf8fc0cd557b12cabfbd2e31e095dd37587ebac3e7d899a0acc7c21545d6942b7abb7325ea163b66ce45dbafc8c314e70d73d7e0fb8ed66b456bbac8bf00a66deaa35e0dfdb0ad562656ce5f8f2e915cf065a3088e344ac90e7b4821d98363e36f51365fd7fbc4526e82a33f82471925441003cd4ba16558d0f6d27483c22bce6684205ae5f62888d74d583e532caf5fd70a41063f2c3c8d7e08ff925fdb0a49a4bdf9c4b332fba9a8937d",
+        "rsa_exponent": 65537
+      },
+      "platforms": {
+        "linux-x64": {
+          "key": "grabbit-linux-x64.tar.gz",
+          "kind": "grabbit-tar"
+        },
+        "windows-x64": {
+          "key": "Grabbit-windows-x64.zip",
+          "kind": "grabbit-zip"
+        },
+        "android": {
+          "key": "Grabbit-android-arm64.apk",
+          "kind": "apk",
+          "package": "com.grabbit.android",
+          "cert_sha256": "329f4f9a965c19564e24f15640973ff1718a79191b6fd3f261a1e9dc7a281bf5",
+          "min_sdk": 26
+        }
+      }
+    },
+    {
+      "id": "vidsize",
+      "name": "VidSize",
+      "color": "#ffc845",
+      "what": "Video compressor",
+      "repo": "PABLO-EXT0/vidsize",
+      "tag": "^vidsize-v(\\d+\\.\\d+\\.\\d+)$",
+      "feed": {
+        "kind": "tauri",
+        "url": "https://github.com/PABLO-EXT0/vidsize/releases/download/vidsize-channel/latest.json",
+        "minisign": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQwNTBFNTNDQ0M1QTg2QkIKUldTN2hsck1QT1ZRUUEzSHZ5T1ZrcU82QjdZb1dNREkxdGFjS0VRUWJWeittKzFpbDJvYkRmQWgK"
+      },
+      "platforms": {
+        "linux-x64": {
+          "key": "linux-x86_64",
+          "kind": "appimage"
+        },
+        "windows-x64": {
+          "key": "windows-x86_64",
+          "kind": "nsis"
+        },
+        "android": {
+          "key": "android-aarch64",
+          "kind": "apk",
+          "package": "com.vidsize.app",
+          "cert_sha256": "d6b3fbdedbf57ce33448c2b084847e17d7370b7c666d3796943cf11117e49e88",
+          "min_sdk": 24
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["src-tauri", "crates/orbit-core", "crates/orbit-android"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["PABLO-EXT0"]
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "process", "sync", "time"] }
+thiserror = "2"
+sha2 = { version = "0.10", features = ["oid"] }
+tempfile = "3"

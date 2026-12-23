@@ -1,0 +1,591 @@
+name: Orbit Build & Release
+
+# Started by hand only. With publish off (the default) everything is built and nothing
+# is published. See docs/UPDATER_SETUP.md.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to the Orbit update feed (waits for approval)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orbit-channel
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+
+      - name: Compute release version and changelog
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # One more than what the update feed serves, so trial builds never use up a number.
+          # Only "not found" means there is no release yet; any other failure stops the run.
+          FEED="https://github.com/${GITHUB_REPOSITORY}/releases/download/orbit-channel/latest.json"
+          STATUS=$(curl -sSL --retry 5 -o "$RUNNER_TEMP/feed.json" -w '%{http_code}' "$FEED")
+          case "$STATUS" in
+            200)
+              CURRENT=$(jq -er .version "$RUNNER_TEMP/feed.json")
+              [[ "$CURRENT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Feed version '$CURRENT' is not a numeric triplet" >&2; exit 1; }
+              VERSION="${CURRENT%.*}.$((10#${CURRENT##*.} + 1))"
+              ;;
+            404)
+              # A feed lost from an existing channel (a failed --clobber) is not a first release.
+              if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/orbit-channel" >/dev/null 2>"$RUNNER_TEMP/channel.err"; then
+                echo "orbit-channel exists but has no latest.json. See docs/UPDATER_SETUP.md." >&2
+                exit 1
+              fi
+              grep -q 'HTTP 404' "$RUNNER_TEMP/channel.err" || { cat "$RUNNER_TEMP/channel.err" >&2; exit 1; }
+              VERSION=0.1.0
+              ;;
+            *)
+              echo "Could not read the update feed (HTTP $STATUS)" >&2
+              exit 1
+              ;;
+          esac
+          TAG="orbit-v${VERSION}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          mkdir -p "$RUNNER_TEMP/release-meta"
+          NOTES_FILE="$RUNNER_TEMP/release-meta/release-notes.txt"
+          git log -n 10 --pretty=format:"- %s (%h)" > "$NOTES_FILE" || echo "- Automated release ${TAG}" > "$NOTES_FILE"
+          cat "$NOTES_FILE"
+          cp backend/catalog.json "$RUNNER_TEMP/release-meta/"
+
+      - name: Upload release notes and catalog
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-meta
+          path: ${{ runner.temp }}/release-meta/*
+          if-no-files-found: error
+
+  build-linux:
+    needs: prepare
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libxdo-dev \
+            patchelf \
+            pkg-config \
+            libfuse2 \
+            curl
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+
+      - name: Install JS dependencies & stamp version
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          npm ci
+          node -e '
+            const fs = require("fs");
+            const v = process.env.RELEASE_VERSION;
+            for (const f of ["package.json", "src-tauri/tauri.conf.json"]) {
+              const j = JSON.parse(fs.readFileSync(f, "utf8"));
+              j.version = v;
+              fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+            }
+            let cargo = fs.readFileSync("Cargo.toml", "utf8");
+            cargo = cargo.replace(/^version = ".*"$/m, `version = "${v}"`);
+            fs.writeFileSync("Cargo.toml", cargo);
+          '
+
+      - name: Run Rust & Frontend tests
+        run: |
+          cargo test --workspace
+          npm test
+
+      - name: Build unsigned Linux bundles (AppImage + deb)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          npx tauri build --bundles appimage,deb \
+            --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+          APPIMAGE_PATH=$(ls target/release/bundle/appimage/*.AppImage | head -n 1)
+          ABS_APPIMAGE_PATH=$(readlink -f "$APPIMAGE_PATH")
+
+          rm -rf /tmp/orbit-appimage-repack
+          mkdir -p /tmp/orbit-appimage-repack
+          (cd /tmp/orbit-appimage-repack && APPIMAGE_EXTRACT_AND_RUN=1 "$ABS_APPIMAGE_PATH" --appimage-extract >/dev/null)
+          patchelf --remove-rpath /tmp/orbit-appimage-repack/squashfs-root/usr/bin/orbit
+
+          cat <<'APPRUN' > /tmp/orbit-appimage-repack/squashfs-root/AppRun
+          #! /usr/bin/env bash
+          set -e
+          this_dir="$(readlink -f "$(dirname "$0")")"
+
+          # Prefer the host distro's native WebKitGTK / Wayland / GTK libraries when
+          # every shared library resolves cleanly on the host. This avoids Ubuntu 22.04's
+          # bundled WebKitGTK stalling on newer Wayland/NVIDIA drivers (e.g. Arch Linux),
+          # while seamlessly falling back to the bundled libraries on older/minimal distros.
+          if [ -z "${ORBIT_USE_BUNDLED_LIBS:-}" ] && command -v ldd >/dev/null 2>&1; then
+            if ! ldd "$this_dir/usr/bin/orbit" 2>/dev/null | grep -q "not found"; then
+              exec "$this_dir/usr/bin/orbit" "$@"
+            fi
+          fi
+
+          export LD_LIBRARY_PATH="$this_dir/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          if [ -f "$this_dir/apprun-hooks/linuxdeploy-plugin-gtk.sh" ]; then
+            source "$this_dir/apprun-hooks/linuxdeploy-plugin-gtk.sh"
+          fi
+          exec "$this_dir/AppRun.wrapped" "$@"
+          APPRUN
+          chmod 0755 /tmp/orbit-appimage-repack/squashfs-root/AppRun
+          chmod -R a+rX /tmp/orbit-appimage-repack/squashfs-root
+
+          APPIMAGETOOL=/tmp/appimagetool-x86_64.AppImage
+          curl -fsSL --retry 5 -o "$APPIMAGETOOL" "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $APPIMAGETOOL" | sha256sum -c -
+          chmod +x "$APPIMAGETOOL"
+
+          # Keep the runtime Tauri built with: otherwise appimagetool downloads an unpinned one.
+          OFFSET=$(env -u APPIMAGE_EXTRACT_AND_RUN "$ABS_APPIMAGE_PATH" --appimage-offset)
+          head -c "$OFFSET" "$ABS_APPIMAGE_PATH" > /tmp/orbit-appimage-runtime
+
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" --no-appstream --runtime-file /tmp/orbit-appimage-runtime /tmp/orbit-appimage-repack/squashfs-root "$ABS_APPIMAGE_PATH"
+          rm -rf /tmp/orbit-appimage-repack
+
+          mkdir -p dist-artifacts
+          cp target/release/bundle/appimage/*.AppImage dist-artifacts/
+          cp target/release/bundle/deb/*.deb dist-artifacts/
+          ls -lh dist-artifacts/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-artifacts
+          path: dist-artifacts/*
+          if-no-files-found: error
+
+  build-windows:
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+
+      - name: Install JS dependencies & stamp version
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          npm ci
+          node -e '
+            const fs = require("fs");
+            const v = process.env.RELEASE_VERSION;
+            for (const f of ["package.json", "src-tauri/tauri.conf.json"]) {
+              const j = JSON.parse(fs.readFileSync(f, "utf8"));
+              j.version = v;
+              fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+            }
+            let cargo = fs.readFileSync("Cargo.toml", "utf8");
+            cargo = cargo.replace(/^version = ".*"$/m, `version = "${v}"`);
+            fs.writeFileSync("Cargo.toml", cargo);
+          '
+
+      - name: Run Rust tests
+        run: cargo test --workspace
+
+      - name: Build unsigned Windows NSIS installer
+        shell: bash
+        run: |
+          npx tauri build --bundles nsis \
+            --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          mkdir -p dist-artifacts
+          cp target/release/bundle/nsis/*-setup.exe dist-artifacts/
+          ls -lh dist-artifacts/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: dist-artifacts/*
+          if-no-files-found: error
+
+  build-android:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Android NDK & SDK components
+        run: |
+          SDKMANAGER=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "ndk;27.2.12479018" "platforms;android-36" "platforms;android-37.0" "build-tools;36.0.0"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: . -> target
+
+      - name: Install JS dependencies & stamp version
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          npm ci
+          node -e '
+            const fs = require("fs");
+            const v = process.env.RELEASE_VERSION;
+            for (const f of ["package.json", "src-tauri/tauri.conf.json"]) {
+              const j = JSON.parse(fs.readFileSync(f, "utf8"));
+              j.version = v;
+              fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+            }
+            let cargo = fs.readFileSync("Cargo.toml", "utf8");
+            cargo = cargo.replace(/^version = ".*"$/m, `version = "${v}"`);
+            fs.writeFileSync("Cargo.toml", cargo);
+          '
+
+      - name: Build unsigned Android release APK (aarch64)
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          export NDK_HOME="${ANDROID_HOME}/ndk/27.2.12479018"
+          test -d "$NDK_HOME" || { echo "Missing NDK directory: $NDK_HOME"; exit 1; }
+          npx tauri android build --apk --target aarch64
+          mkdir -p dist-artifacts
+          APK_SRC=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*-release*.apk' | head -n 1)
+          test -n "$APK_SRC" || { echo "Missing built release APK"; exit 1; }
+          cp "$APK_SRC" "dist-artifacts/Orbit-${RELEASE_VERSION}-android-arm64.apk"
+          ls -lh dist-artifacts/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-artifacts
+          path: dist-artifacts/*
+          if-no-files-found: error
+
+  publish:
+    needs: [prepare, build-linux, build-windows, build-android]
+    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'PABLO-EXT0/Orbit' && github.ref == 'refs/heads/main' && inputs.publish }}
+    # Approval gate: the job waits for the Required Reviewer of the `release`
+    # environment before any signing secret reaches a runner or anything is written.
+    environment: release
+    permissions:
+      contents: write
+    env:
+      # Same value as plugins.updater.pubkey in src-tauri/tauri.conf.json
+      UPDATER_PUBKEY: dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFNjkyRkQ2QzYzQjFCMUQKUldRZEd6dkcxaTlwdnRxSDc3L3BKSThPdk1IaUo5QlUyQWtHellHVThYazZXU2JsU0dML3gwbEsK
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-artifacts"
+          path: release-assets
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-meta
+          path: release-meta
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install Android build-tools for APK signing
+        run: |
+          SDKMANAGER=$(find "${ANDROID_HOME}/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "build-tools;36.0.0"
+
+      # Fetched before the step that holds the keys, and at one exact version
+      - name: Install the Tauri signer
+        run: npm install --no-save --prefix "$RUNNER_TEMP/signer" @tauri-apps/cli@2.13.1
+
+      - name: Sign artifacts (Ed25519 minisign + Android keystore)
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
+                      ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            test -n "${!name}" || { echo "Missing $name secret" >&2; exit 1; }
+          done
+
+          mkdir -p final-release
+          find release-assets -type f -exec cp {} final-release/ \;
+          cp release-meta/catalog.json final-release/
+
+          APPIMAGE_PATH=$(find final-release -maxdepth 1 -name '*.AppImage' | head -n1)
+          EXE_PATH=$(find final-release -maxdepth 1 -name '*-setup.exe' | head -n1)
+          APK_PATH=$(find final-release -maxdepth 1 -name '*-android-arm64.apk' | head -n1)
+
+          for found in "$APPIMAGE_PATH" "$EXE_PATH" "$APK_PATH"; do
+            if [ -z "$found" ]; then
+              echo "Refusing to sign: AppImage, setup.exe and APK must all be present" >&2
+              exit 1
+            fi
+          done
+
+          # 1) Sign Android APK with apksigner + verify + sha256
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          KEYSTORE_PATH="$RUNNER_TEMP/orbit-release.jks"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+
+          ALIGNED_APK="$RUNNER_TEMP/orbit-aligned.apk"
+          SIGNED_APK="$RUNNER_TEMP/orbit-signed.apk"
+          "$TOOLS/zipalign" -f -p 4 "$APK_PATH" "$ALIGNED_APK"
+          "$TOOLS/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
+          mv "$SIGNED_APK" "$APK_PATH"
+          rm -f "$ALIGNED_APK" "$KEYSTORE_PATH"
+
+          # Prints the certificate. Not compared with a pinned value yet: see docs/UPDATER_SETUP.md.
+          "$TOOLS/apksigner" verify --print-certs "$APK_PATH"
+          "$TOOLS/aapt2" dump badging "$APK_PATH" > "$RUNNER_TEMP/orbit-badging.txt"
+          grep -F "package: name='space.vortexmc.orbit' " "$RUNNER_TEMP/orbit-badging.txt"
+          grep -F "versionName='$RELEASE_VERSION'" "$RUNNER_TEMP/orbit-badging.txt"
+
+          APK_NAME=$(basename "$APK_PATH")
+          (cd final-release && sha256sum "$APK_NAME" > "${APK_NAME}.sha256")
+
+          # 2) Ed25519 minisign. The signer reads the key and its password from the environment.
+          for artifact in "$APPIMAGE_PATH" "$EXE_PATH" "$APK_PATH" final-release/catalog.json; do
+            rm -f "${artifact}.sig"
+            "$RUNNER_TEMP/signer/node_modules/.bin/tauri" signer sign "$artifact"
+            test -s "${artifact}.sig"
+            # The wrong key in the secret would give a feed every installed copy rejects
+            python3 -I - "${artifact}.sig" <<'PY'
+          import base64, os, sys
+          def key_id(text):
+              return base64.b64decode(base64.b64decode(text).decode().splitlines()[1])[2:10]
+          with open(sys.argv[1], encoding="ascii") as fh:
+              signature = fh.read().strip()
+          if key_id(signature) != key_id(os.environ["UPDATER_PUBKEY"]):
+              sys.exit(f"{sys.argv[1]} was not signed with the key the app trusts")
+          PY
+          done
+
+          ls -lh final-release/
+
+      - name: Generate unified latest.json & publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          CHANNEL_TAG=orbit-channel
+
+          # The version was computed before the approval wait. Never move the feed backwards.
+          STATUS=$(curl -sSL --retry 5 -o "$RUNNER_TEMP/current.json" -w '%{http_code}' \
+            "https://github.com/${REPO}/releases/download/${CHANNEL_TAG}/latest.json")
+          case "$STATUS" in
+            200)
+              CURRENT=$(jq -er .version "$RUNNER_TEMP/current.json")
+              if [ "$(printf '%s\n%s\n' "$CURRENT" "$RELEASE_VERSION" | sort -V | tail -n1)" = "$CURRENT" ]; then
+                echo "Refusing to publish $RELEASE_VERSION: the feed already serves $CURRENT. Start a new run." >&2
+                exit 1
+              fi
+              ;;
+            404)
+              if gh api "repos/${REPO}/releases/tags/${CHANNEL_TAG}" >/dev/null 2>"$RUNNER_TEMP/channel.err"; then
+                echo "${CHANNEL_TAG} exists but has no latest.json. See docs/UPDATER_SETUP.md." >&2
+                exit 1
+              fi
+              grep -q 'HTTP 404' "$RUNNER_TEMP/channel.err" || { cat "$RUNNER_TEMP/channel.err" >&2; exit 1; }
+              ;;
+            *) echo "Could not read the update feed (HTTP $STATUS)" >&2; exit 1 ;;
+          esac
+
+          NOTES_TEXT=$(cat release-meta/release-notes.txt 2>/dev/null || echo "Orbit ${RELEASE_TAG}")
+
+          APPIMAGE_PATH=$(find final-release -maxdepth 1 -name '*.AppImage' | head -n1)
+          APPIMAGE_SIG_PATH="${APPIMAGE_PATH}.sig"
+          EXE_PATH=$(find final-release -maxdepth 1 -name '*-setup.exe' | head -n1)
+          EXE_SIG_PATH="${EXE_PATH}.sig"
+          APK_PATH=$(find final-release -maxdepth 1 -name '*-android-arm64.apk' | head -n1)
+          APK_SIG_PATH="${APK_PATH}.sig"
+          APK_SHA_PATH="${APK_PATH}.sha256"
+
+          for found in "$APPIMAGE_PATH" "$EXE_PATH" "$APK_PATH" "$APPIMAGE_SIG_PATH" "$EXE_SIG_PATH" "$APK_SIG_PATH" "$APK_SHA_PATH" final-release/catalog.json final-release/catalog.json.sig; do
+            if [ -z "$found" ] || [ ! -s "$found" ]; then
+              echo "Refusing to publish: missing or empty asset $found" >&2
+              exit 1
+            fi
+          done
+
+          APPIMAGE_NAME=$(basename "$APPIMAGE_PATH")
+          EXE_NAME=$(basename "$EXE_PATH")
+          APK_NAME=$(basename "$APK_PATH")
+
+          APPIMAGE_SIG=$(cat "$APPIMAGE_SIG_PATH")
+          EXE_SIG=$(cat "$EXE_SIG_PATH")
+          APK_SIG=$(cat "$APK_SIG_PATH")
+          APK_SHA=$(awk '{print $1}' "$APK_SHA_PATH")
+          BASE_URL="https://github.com/${REPO}/releases/download/${RELEASE_TAG}"
+          PUB_DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          export NOTES_TEXT APPIMAGE_NAME APPIMAGE_SIG EXE_NAME EXE_SIG APK_NAME APK_SIG APK_SHA BASE_URL PUB_DATE
+
+          node -e '
+            const fs = require("fs");
+            const req = (k) => {
+              const v = process.env[k];
+              if (typeof v !== "string" || !v.trim()) {
+                throw new Error(`Missing or empty env var for latest.json: ${k}`);
+              }
+              return v;
+            };
+            const data = {
+              version: req("RELEASE_VERSION"),
+              notes: process.env.NOTES_TEXT || "",
+              pub_date: req("PUB_DATE"),
+              platforms: {
+                "linux-x86_64": {
+                  url: `${req("BASE_URL")}/${req("APPIMAGE_NAME")}`,
+                  signature: req("APPIMAGE_SIG"),
+                },
+                "windows-x86_64": {
+                  url: `${req("BASE_URL")}/${req("EXE_NAME")}`,
+                  signature: req("EXE_SIG"),
+                },
+                "android-aarch64": {
+                  url: `${req("BASE_URL")}/${req("APK_NAME")}`,
+                  signature: req("APK_SIG"),
+                  sha256: req("APK_SHA"),
+                },
+              },
+            };
+            fs.writeFileSync("final-release/latest.json", JSON.stringify(data, null, 2) + "\n");
+          '
+          cat final-release/latest.json
+
+          # The catalog belongs to the channel only
+          mkdir -p channel
+          mv final-release/catalog.json final-release/catalog.json.sig channel/
+          cp final-release/latest.json channel/
+
+          echo "$NOTES_TEXT" > "$RUNNER_TEMP/notes.md"
+          gh release create "$RELEASE_TAG" final-release/* \
+            --repo "$REPO" \
+            --target "$GITHUB_SHA" \
+            --title "Orbit ${RELEASE_VERSION}" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --latest
+
+          if gh release view "$CHANNEL_TAG" --repo "$REPO" >/dev/null 2>&1; then
+            test "$(gh release view "$CHANNEL_TAG" --repo "$REPO" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)')" = true
+            gh release upload "$CHANNEL_TAG" channel/* --repo "$REPO" --clobber
+          else
+            gh release create "$CHANNEL_TAG" channel/* \
+              --repo "$REPO" \
+              --target "$GITHUB_SHA" \
+              --title "Orbit update channel" \
+              --notes "Updater metadata only. Download installers from a versioned Orbit release." \
+              --prerelease --latest=false
+          fi
+
+      - name: Verify both update feeds serve this release
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          check_feed() {
+            local url="$1"
+            local out="$RUNNER_TEMP/feed.json"
+            for attempt in 1 2 3 4 5; do
+              if curl -fsSL "$url" -o "$out" && python3 -I - "$out" "$RELEASE_VERSION" "$url" <<'PY'
+          import json, sys
+          path, version, url = sys.argv[1:4]
+          with open(path, encoding="utf-8") as fh:
+              data = json.load(fh)
+          if data.get("version") != version:
+              sys.exit(f"{url}: version {data.get('version')!r} != {version!r}")
+          for platform in ("linux-x86_64", "windows-x86_64", "android-aarch64"):
+              entry = data["platforms"][platform]
+              if f"/orbit-v{version}/" not in entry["url"]:
+                  sys.exit(f"{url}: {platform} url lacks /orbit-v{version}/: {entry['url']}")
+              if not entry.get("signature", "").strip():
+                  sys.exit(f"{url}: {platform} missing Ed25519 signature")
+          if not data["platforms"]["android-aarch64"].get("sha256", "").strip():
+              sys.exit(f"{url}: android-aarch64 missing sha256")
+          print(f"OK {url} serves {version}")
+          PY
+              then
+                return 0
+              fi
+              echo "Attempt $attempt failed for $url; retrying in 10s" >&2
+              sleep 10
+            done
+            echo "Feed check failed: $url" >&2
+            return 1
+          }
+          check_feed "https://github.com/${REPO}/releases/latest/download/latest.json"
+          check_feed "https://github.com/${REPO}/releases/download/orbit-channel/latest.json"

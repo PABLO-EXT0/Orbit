@@ -1,0 +1,1383 @@
+//! AppImages and the Grabbit archive, all inside the home folder. Never uses sudo.
+//!
+//! Ids and names come from the catalog, which can be replaced remotely, so they are
+//! checked again before they become part of a path, and nothing goes through a shell.
+
+use std::ffi::OsStr;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read, Seek};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{symlink, OpenOptionsExt, PermissionsExt};
+use std::os::unix::process::CommandExt;
+use std::path::{Component, Path, PathBuf};
+use std::process::{Command, ExitStatus, Stdio};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use orbit_core::catalog::{CatalogApp, InstallKind, Platform};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use super::Installed;
+
+type Result<T> = std::result::Result<T, String>;
+
+/// Limits for unpacking the Grabbit archive.
+const MAX_UNPACKED: u64 = 4 << 30;
+const MAX_ENTRIES: usize = 100_000;
+/// How long `open` watches for a program that stops at once.
+const START_WATCH: Duration = Duration::from_millis(1500);
+
+pub fn installed(app: &CatalogApp) -> Result<Option<Installed>> {
+    Linux::from_env()?.installed(app)
+}
+
+pub fn install(app: &CatalogApp, file: &Path, version: &str, keep_previous: bool) -> Result<()> {
+    Linux::from_env()?.install(app, file, version, keep_previous)
+}
+
+pub fn open(app: &CatalogApp) -> Result<()> {
+    Linux::from_env()?.open(app)
+}
+
+pub fn remove(app: &CatalogApp) -> Result<()> {
+    Linux::from_env()?.remove(app)
+}
+
+pub fn rollback(app: &CatalogApp) -> Result<()> {
+    Linux::from_env()?.rollback(app)
+}
+
+pub fn has_previous(app: &CatalogApp) -> bool {
+    Linux::from_env().is_ok_and(|linux| linux.has_previous(app))
+}
+
+/// The folders everything happens in. Tests point them at a temporary folder.
+struct Linux {
+    home: PathBuf,
+    data: PathBuf,
+    config: PathBuf,
+    runtime: Option<PathBuf>,
+    /// `/`, where system packages and Flatpaks are looked for.
+    root: PathBuf,
+}
+
+/// Where one AppImage and what belongs to it live.
+struct AppImage {
+    file: PathBuf,
+    previous: PathBuf,
+    desktop: PathBuf,
+    icon: PathBuf,
+    /// A command in `~/.local/bin`.
+    link: Option<PathBuf>,
+}
+
+/// What Orbit wrote down when it installed. Only believed while the file still has
+/// that hash, because the apps also update themselves.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Record {
+    version: String,
+    sha256: String,
+    previous: Option<(String, String)>,
+}
+
+enum System {
+    Package(PathBuf),
+    Flatpak(String),
+}
+
+enum Kind {
+    AppImage,
+    Grabbit,
+}
+
+fn kind(app: &CatalogApp) -> Result<Kind> {
+    let id_ok = !app.id.is_empty()
+        && app
+            .id
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if !id_ok {
+        return Err("The app list has a bad app id. Update Orbit and try again.".into());
+    }
+    match app.platforms.get(&Platform::LinuxX64).map(|p| p.kind) {
+        Some(InstallKind::Appimage) => Ok(Kind::AppImage),
+        // Its folders are Grabbit's own, so no other id may claim them.
+        Some(InstallKind::GrabbitTar) if app.id == "grabbit" => Ok(Kind::Grabbit),
+        _ => Err(format!("{} is not made for Linux.", name(app))),
+    }
+}
+
+/// The app's name without characters that would break a message or a menu entry.
+fn name(app: &CatalogApp) -> String {
+    app.name.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// Turns a file error into a sentence.
+fn fail<'a>(doing: &'a str, path: &'a Path) -> impl FnOnce(io::Error) -> String + 'a {
+    move |error| {
+        format!(
+            "Could not {doing} {}: {error}. Check the free space and the folder's permissions, then try again.",
+            path.display()
+        )
+    }
+}
+
+fn exists(path: &Path) -> bool {
+    path.symlink_metadata().is_ok()
+}
+
+/// Removes a file, link or folder. Missing is fine.
+fn delete(path: &Path) -> Result<()> {
+    let result = match path.symlink_metadata() {
+        Ok(meta) if meta.is_dir() => fs::remove_dir_all(path),
+        Ok(_) => fs::remove_file(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    };
+    result.map_err(fail("remove", path))
+}
+
+fn parent(path: &Path) -> Result<&Path> {
+    let dir = path.parent().ok_or("A folder path is wrong.")?;
+    fs::create_dir_all(dir).map_err(fail("create", dir))?;
+    Ok(dir)
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(suffix);
+    name.into()
+}
+
+/// Puts a copy of `source` at `target` in one step, so a failure leaves the old file.
+fn place(source: &mut impl Read, target: &Path, mode: u32) -> Result<()> {
+    let dir = parent(target)?;
+    let temporary = with_suffix(target, ".update");
+    delete(&temporary)?;
+    let written = (|| {
+        let mut out = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(&temporary)?;
+        io::copy(source, &mut out)?;
+        out.set_permissions(fs::Permissions::from_mode(mode))?;
+        out.sync_all()?;
+        fs::rename(&temporary, target)?;
+        File::open(dir)?.sync_all()
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    written.map_err(fail("write", target))
+}
+
+fn sha256(path: &Path) -> Result<String> {
+    let mut file = File::open(path).map_err(fail("read", path))?;
+    let mut hash = Sha256::new();
+    let mut buffer = vec![0; 1 << 16];
+    loop {
+        let read = file.read(&mut buffer).map_err(fail("read", path))?;
+        if read == 0 {
+            break;
+        }
+        hash.update(&buffer[..read]);
+    }
+    Ok(hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// A program path inside a desktop entry: quoted for `Exec`, then escaped for the file.
+fn desktop_exec(program: &Path) -> Result<String> {
+    let text = program
+        .to_str()
+        .filter(|t| !t.chars().any(char::is_control))
+        .ok_or("Your home folder's name cannot be written in a menu entry. The app was not added to the menu.")?;
+    let mut quoted = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '\\' => quoted.push_str("\\\\\\\\"),
+            '"' | '`' | '$' => {
+                quoted.push_str("\\\\");
+                quoted.push(c);
+            }
+            '%' => quoted.push_str("%%"),
+            _ => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    Ok(quoted)
+}
+
+/// The environment for another program. When Orbit runs as an AppImage its own
+/// variables must not leak: with `APPIMAGE` an app's updater would replace Orbit.
+fn clean(command: &mut Command) {
+    let appdir = std::env::var("APPDIR").ok().filter(|d| !d.is_empty());
+    for key in ["APPIMAGE", "APPDIR", "OWD", "ARGV0", "LD_LIBRARY_PATH"] {
+        command.env_remove(key);
+    }
+    let Some(appdir) = appdir else { return };
+    for (key, value) in std::env::vars() {
+        if value.contains(&appdir) {
+            let kept: Vec<&str> = value.split(':').filter(|v| !v.contains(&appdir)).collect();
+            if kept.is_empty() {
+                command.env_remove(key);
+            } else {
+                command.env(key, kept.join(":"));
+            }
+        }
+    }
+}
+
+/// Starts a program, waiting out "text file busy" for a file that was just written.
+fn spawn(command: &mut Command) -> io::Result<std::process::Child> {
+    for _ in 0..50 {
+        match command.spawn() {
+            Err(error) if error.raw_os_error() == Some(libc::ETXTBSY) => {
+                thread::sleep(Duration::from_millis(20))
+            }
+            result => return result,
+        }
+    }
+    command.spawn()
+}
+
+/// Runs a helper to its end, with its output. Kills it and its children after `limit`.
+fn run(command: &mut Command, limit: Duration) -> io::Result<(ExitStatus, String)> {
+    clean(command);
+    let mut output = tempfile::tempfile()?;
+    command
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(output.try_clone()?)
+        .stderr(output.try_clone()?);
+    let mut child = spawn(command)?;
+    let started = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if started.elapsed() > limit {
+            // SAFETY: the group is the child's own, made by `process_group(0)`.
+            unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL) };
+            let _ = child.wait();
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "it did not finish"));
+        }
+        thread::sleep(Duration::from_millis(10));
+    };
+    let mut text = Vec::new();
+    output.rewind()?;
+    output.take(1 << 16).read_to_end(&mut text)?;
+    Ok((status, String::from_utf8_lossy(&text).trim().to_string()))
+}
+
+/// Starts an app that stays open after Orbit. An error if it stops at once.
+fn launch(command: &mut Command) -> std::result::Result<(), String> {
+    clean(command);
+    let mut errors = tempfile::tempfile().map_err(|e| e.to_string())?;
+    command
+        .process_group(0)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(errors.try_clone().map_err(|e| e.to_string())?);
+    let mut child = spawn(command).map_err(|e| e.to_string())?;
+    let started = Instant::now();
+    while started.elapsed() < START_WATCH {
+        match child.try_wait().map_err(|e| e.to_string())? {
+            Some(status) if status.success() => return Ok(()),
+            Some(status) => {
+                let mut text = String::new();
+                let _ = errors.rewind();
+                let _ = errors.take(4096).read_to_string(&mut text);
+                let line = text.lines().rfind(|l| !l.trim().is_empty());
+                return Err(line.map_or_else(|| status.to_string(), |l| l.trim().to_string()));
+            }
+            None => thread::sleep(Duration::from_millis(20)),
+        }
+    }
+    // Collect it when it ends, so it does not stay as a zombie.
+    thread::spawn(move || child.wait());
+    Ok(())
+}
+
+/// The command that installs what VortexMC needs, for the person to copy.
+fn vortexmc_libraries(os_release: &str) -> &'static str {
+    let ids: Vec<&str> = os_release
+        .lines()
+        .filter_map(|l| l.strip_prefix("ID=").or_else(|| l.strip_prefix("ID_LIKE=")))
+        .flat_map(|v| v.trim_matches(['"', '\'']).split_whitespace())
+        .collect();
+    let is = |id| ids.contains(&id);
+    if is("arch") {
+        "sudo pacman -S --needed fuse2 dbus fontconfig libxkbcommon libxkbcommon-x11"
+    } else if is("fedora") || is("rhel") {
+        "sudo dnf install fuse-libs dbus-libs fontconfig libxkbcommon libxkbcommon-x11"
+    } else if is("suse") || is("opensuse") {
+        "sudo zypper install libfuse2 libdbus-1-3 fontconfig libxkbcommon0 libxkbcommon-x11-0"
+    } else {
+        "sudo apt-get install libfuse2 libdbus-1-3 libfontconfig1 libxkbcommon0 libxkbcommon-x11-0"
+    }
+}
+
+/// Unpacks a `.tar.gz` into the empty folder `into`. Nothing can end up outside it.
+fn unpack(archive: &Path, into: &Path) -> Result<()> {
+    let damaged = |why: String| {
+        format!("The Grabbit download cannot be unpacked ({why}). Try the update again later.")
+    };
+    let io = |e: io::Error| damaged(e.to_string());
+    let file = File::open(archive).map_err(fail("read", archive))?;
+    let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(file));
+    let mut links: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut total = 0u64;
+    for (number, entry) in tar.entries().map_err(io)?.enumerate() {
+        let mut entry = entry.map_err(io)?;
+        let path = entry.path().map_err(io)?.into_owned();
+        total = total.saturating_add(entry.size());
+        if number >= MAX_ENTRIES || total > MAX_UNPACKED {
+            return Err(damaged("it is too large".into()));
+        }
+        let mut relative = PathBuf::new();
+        for part in path.components() {
+            match part {
+                Component::Normal(part) => relative.push(part),
+                Component::CurDir => {}
+                _ => return Err(damaged("it has an unsafe path".into())),
+            }
+        }
+        let target = into.join(&relative);
+        let kind = entry.header().entry_type();
+        if kind.is_dir() {
+            fs::create_dir_all(&target).map_err(io)?;
+            continue;
+        }
+        if relative.as_os_str().is_empty() {
+            return Err(damaged("it has an unsafe path".into()));
+        }
+        if let Some(dir) = target.parent() {
+            fs::create_dir_all(dir).map_err(io)?;
+        }
+        if kind.is_file() {
+            let mode = entry.header().mode().map_err(io)?;
+            let mut out = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(if mode & 0o111 == 0 { 0o644 } else { 0o755 })
+                .open(&target)
+                .map_err(io)?;
+            io::copy(&mut entry, &mut out).map_err(io)?;
+        } else if kind.is_symlink() {
+            let link = entry
+                .link_name()
+                .map_err(io)?
+                .ok_or_else(|| damaged("it has a link to nothing".into()))?;
+            links.push((relative, link.into_owned()));
+        } else if !kind.is_pax_global_extensions() {
+            return Err(damaged("it holds something that is not a file".into()));
+        }
+    }
+    // Links come last, so no file is ever written through one. A link may only go up
+    // at its start, never further than `into`, and only from real folders: then even
+    // a chain of links stays inside.
+    for (relative, link) in links {
+        let mut dir = into.to_path_buf();
+        let parts: Vec<_> = relative.components().collect();
+        let depth = parts.len() - 1;
+        for part in &parts[..depth] {
+            dir.push(part);
+            if !dir.symlink_metadata().map_err(io)?.is_dir() {
+                return Err(damaged("it has an unsafe link".into()));
+            }
+        }
+        let mut ups = 0;
+        let mut down = false;
+        for part in link.components() {
+            match part {
+                Component::ParentDir if !down => ups += 1,
+                Component::Normal(_) => down = true,
+                Component::CurDir => {}
+                _ => return Err(damaged("it has an unsafe link".into())),
+            }
+        }
+        if ups > depth {
+            return Err(damaged("it has an unsafe link".into()));
+        }
+        symlink(&link, into.join(&relative)).map_err(io)?;
+    }
+    Ok(())
+}
+
+/// Copies a folder, keeping links as links. `to` must not exist.
+fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            symlink(fs::read_link(&source)?, target)?;
+        } else if kind.is_dir() {
+            copy_tree(&source, &target)?;
+        } else {
+            fs::copy(source, target)?;
+        }
+    }
+    Ok(())
+}
+
+/// The parts of an installed Grabbit that an update replaces.
+const GRABBIT_PARTS: [&str; 2] = ["app", "extension"];
+
+impl Linux {
+    fn from_env() -> Result<Self> {
+        let absolute = |key: &str| {
+            std::env::var_os(key)
+                .map(PathBuf::from)
+                .filter(|p| p.is_absolute())
+        };
+        let home = absolute("HOME")
+            .ok_or("Orbit cannot find your home folder. Set HOME and start Orbit again.")?;
+        Ok(Self {
+            data: absolute("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share")),
+            config: absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")),
+            runtime: absolute("XDG_RUNTIME_DIR"),
+            root: "/".into(),
+            home,
+        })
+    }
+
+    fn bin(&self) -> PathBuf {
+        self.home.join(".local/bin")
+    }
+
+    /// Orbit's own folder for one app: the record, and most AppImages.
+    fn store(&self, app: &CatalogApp) -> PathBuf {
+        self.data.join("orbit/apps").join(&app.id)
+    }
+
+    fn appimage(&self, app: &CatalogApp) -> AppImage {
+        let id = &app.id;
+        // VortexMC stays where its own install.sh puts it.
+        let vortexmc = id == "vortexmc";
+        let file = if vortexmc {
+            self.bin().join("VortexMC.AppImage")
+        } else {
+            self.store(app).join(format!("{id}.AppImage"))
+        };
+        let entry = if vortexmc {
+            id.clone()
+        } else {
+            format!("orbit-{id}")
+        };
+        AppImage {
+            previous: with_suffix(&file, ".previous"),
+            desktop: self.data.join(format!("applications/{entry}.desktop")),
+            icon: self
+                .data
+                .join(format!("icons/hicolor/256x256/apps/{entry}.png")),
+            link: vortexmc.then(|| self.bin().join("vortexmc")),
+            file,
+        }
+    }
+
+    fn record(&self, app: &CatalogApp) -> Record {
+        fs::read(self.store(app).join("installed.json"))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    }
+
+    fn write_record(&self, app: &CatalogApp, record: &Record) -> Result<()> {
+        let bytes = serde_json::to_vec(record).map_err(|e| e.to_string())?;
+        place(
+            &mut bytes.as_slice(),
+            &self.store(app).join("installed.json"),
+            0o644,
+        )
+    }
+
+    /// A copy from a `.deb`, another package or a Flatpak.
+    fn system(&self, app: &CatalogApp) -> Option<System> {
+        let is_ours = |stem: &str| {
+            let last = stem.rsplit('.').next().unwrap_or(stem);
+            [stem, last]
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(&app.id) || s.eq_ignore_ascii_case(&app.name))
+        };
+        let entries = |dir: PathBuf| {
+            fs::read_dir(dir)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|e| {
+                    let file = e.file_name().into_string().ok()?;
+                    file.strip_suffix(".desktop").map(str::to_string)
+                })
+                .filter(|stem| is_ours(stem))
+        };
+        // A program alone is not enough: an id such as `bash` must not match.
+        let program = self.root.join("usr/bin").join(&app.id);
+        if program.is_file()
+            && entries(self.root.join("usr/share/applications"))
+                .next()
+                .is_some()
+        {
+            return Some(System::Package(program));
+        }
+        [self.root.join("var/lib/flatpak"), self.data.join("flatpak")]
+            .into_iter()
+            .flat_map(|dir| entries(dir.join("exports/share/applications")))
+            .find(|stem| {
+                stem.contains('.')
+                    && !stem.starts_with('-')
+                    && stem
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+            })
+            .map(System::Flatpak)
+    }
+
+    fn installed(&self, app: &CatalogApp) -> Result<Option<Installed>> {
+        let ours = match kind(app)? {
+            Kind::AppImage => {
+                let file = self.appimage(app).file;
+                if file.is_file() {
+                    let hash = sha256(&file)?;
+                    let record = self.record(app);
+                    let version = if record.sha256 == hash {
+                        Some(record.version)
+                    } else {
+                        record
+                            .previous
+                            .filter(|(_, sha)| *sha == hash)
+                            .map(|(version, _)| version)
+                    };
+                    Some(Installed {
+                        version: version.filter(|v| !v.is_empty()),
+                        sha256: Some(hash),
+                        managed_by_system: false,
+                    })
+                } else {
+                    None
+                }
+            }
+            Kind::Grabbit => {
+                let program = self.grabbit_program();
+                program.is_file().then(|| Installed {
+                    version: self.grabbit_version(&program).ok().flatten(),
+                    ..Installed::default()
+                })
+            }
+        };
+        Ok(ours.or_else(|| {
+            self.system(app).map(|_| Installed {
+                managed_by_system: true,
+                ..Installed::default()
+            })
+        }))
+    }
+
+    fn install(&self, app: &CatalogApp, file: &Path, version: &str, keep: bool) -> Result<()> {
+        let kind = kind(app)?;
+        let ours = match kind {
+            Kind::AppImage => self.appimage(app).file,
+            Kind::Grabbit => self.grabbit_program(),
+        };
+        if !ours.is_file() && self.system(app).is_some() {
+            return Err(format!(
+                "{} is installed by your system. Update it with your system's package manager.",
+                name(app)
+            ));
+        }
+        match kind {
+            Kind::AppImage => self.install_appimage(app, file, version, keep),
+            Kind::Grabbit => self.install_grabbit(app, file, version, keep),
+        }
+    }
+
+    fn install_appimage(
+        &self,
+        app: &CatalogApp,
+        file: &Path,
+        version: &str,
+        keep: bool,
+    ) -> Result<()> {
+        let paths = self.appimage(app);
+        let mut source = File::open(file).map_err(fail("read", file))?;
+        let new_hash = sha256(file)?;
+        let old_hash = paths
+            .file
+            .is_file()
+            .then(|| sha256(&paths.file))
+            .transpose()?;
+        let old = self.record(app);
+        let old_version = old_hash
+            .as_ref()
+            .filter(|h| **h == old.sha256)
+            .map(|_| old.version.clone())
+            .unwrap_or_default();
+
+        // Installing the same file again must not replace the previous version with it.
+        let mut previous = old.previous.clone();
+        if !keep {
+            previous = None;
+        } else if let Some(old_hash) = old_hash.filter(|h| *h != new_hash) {
+            // A second name for the old file: the app stays in place all along.
+            delete(&paths.previous)?;
+            fs::hard_link(&paths.file, &paths.previous)
+                .or_else(|_| fs::copy(&paths.file, &paths.previous).map(drop))
+                .map_err(fail("keep a copy at", &paths.previous))?;
+            previous = Some((old_version, old_hash));
+        }
+        place(&mut source, &paths.file, 0o755)?;
+        if !keep {
+            delete(&paths.previous)?;
+        }
+        self.write_record(
+            app,
+            &Record {
+                version: version.to_string(),
+                sha256: new_hash,
+                previous,
+            },
+        )?;
+        self.add_to_menu(app, &paths)
+    }
+
+    fn add_to_menu(&self, app: &CatalogApp, paths: &AppImage) -> Result<()> {
+        if let Some(link) = &paths.link {
+            // A real file of that name is not ours to replace.
+            if !exists(link) || link.is_symlink() {
+                let temporary = with_suffix(link, ".update");
+                delete(&temporary)?;
+                parent(link)?;
+                symlink(&paths.file, &temporary).map_err(fail("create", &temporary))?;
+                fs::rename(&temporary, link).map_err(fail("create", link))?;
+            }
+        }
+        // The icon is a nicety: an app without one still works.
+        let _ = self.extract_icon(paths);
+        let icon = paths.icon.file_stem().and_then(OsStr::to_str).unwrap_or("");
+        let entry = format!(
+            "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={} %u\nIcon={icon}\nTerminal=false\nStartupWMClass={}\n",
+            name(app).replace('\\', "\\\\"),
+            app.what
+                .chars()
+                .filter(|c| !c.is_control())
+                .collect::<String>()
+                .replace('\\', "\\\\"),
+            desktop_exec(&paths.file)?,
+            if paths.link.is_some() { &app.name } else { &app.id }
+                .chars()
+                .filter(char::is_ascii_alphanumeric)
+                .collect::<String>(),
+        );
+        place(&mut entry.as_bytes(), &paths.desktop, 0o644)
+    }
+
+    fn extract_icon(&self, paths: &AppImage) -> Result<()> {
+        let work = self.work()?;
+        let io = |e: io::Error| e.to_string();
+        let mut command = Command::new(&paths.file);
+        command
+            .args(["--appimage-extract", "*.png"])
+            .current_dir(work.path());
+        run(&mut command, Duration::from_secs(60)).map_err(io)?;
+        let root = work
+            .path()
+            .join("squashfs-root")
+            .canonicalize()
+            .map_err(io)?;
+        let mut icons: Vec<PathBuf> = fs::read_dir(&root)
+            .map_err(io)?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension() == Some(OsStr::new("png")))
+            // A link may only lead to a file that was extracted too.
+            .filter_map(|p| p.canonicalize().ok())
+            .filter(|p| p.starts_with(&root) && p.is_file())
+            .collect();
+        icons.sort();
+        let icon = icons.first().ok_or("no icon")?;
+        place(&mut File::open(icon).map_err(io)?, &paths.icon, 0o644)
+    }
+
+    /// An empty folder for one job. Not `/tmp`, which may forbid running programs.
+    fn work(&self) -> Result<tempfile::TempDir> {
+        let dir = self.data.join("orbit/tmp");
+        fs::create_dir_all(&dir).map_err(fail("create", &dir))?;
+        tempfile::tempdir_in(&dir).map_err(fail("create a folder in", &dir))
+    }
+
+    fn grabbit_data(&self) -> PathBuf {
+        self.data.join("grabbit")
+    }
+
+    fn grabbit_program(&self) -> PathBuf {
+        self.grabbit_data().join("app/grabbit")
+    }
+
+    /// The environment Grabbit and its scripts see.
+    fn grabbit_command(&self, program: impl AsRef<OsStr>) -> Command {
+        let mut command = Command::new(program);
+        command
+            .env("HOME", &self.home)
+            .env("XDG_DATA_HOME", &self.data)
+            .env("XDG_CONFIG_HOME", &self.config)
+            .env("PYINSTALLER_RESET_ENVIRONMENT", "1");
+        command
+    }
+
+    /// `grabbit --version`. An error when the program does not run.
+    fn grabbit_version(&self, program: &Path) -> Result<Option<String>> {
+        let mut command = self.grabbit_command(program);
+        command.arg("--version");
+        let (status, output) = run(&mut command, Duration::from_secs(60))
+            .map_err(|e| format!("Grabbit does not run here: {e}."))?;
+        if !status.success() {
+            return Err(format!("Grabbit does not run here: {status}."));
+        }
+        Ok(output
+            .lines()
+            .map(str::trim)
+            .rfind(|l| l.split('.').count() > 1 && l.split('.').all(|n| n.parse::<u32>().is_ok()))
+            .map(str::to_string))
+    }
+
+    /// Grabbit's own single-instance lock. Holding it keeps Grabbit closed meanwhile.
+    fn lock_grabbit(&self) -> Result<File> {
+        let dir = self.runtime.clone().unwrap_or_else(|| self.grabbit_data());
+        let path = dir.join("grabbit.lock");
+        parent(&path)?;
+        let file = OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(&path)
+            .map_err(fail("open", &path))?;
+        // SAFETY: the descriptor belongs to `file`, which outlives the call.
+        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+            return Err("Grabbit is open. Quit it (also from the tray) and try again.".into());
+        }
+        Ok(file)
+    }
+
+    /// The Chrome extension ids the last install allowed, the person's own among them.
+    fn extension_ids(&self) -> Vec<String> {
+        let text = fs::read_to_string(self.grabbit_data().join("grabbit-host")).unwrap_or_default();
+        let mut ids: Vec<String> = Vec::new();
+        // The wrapper is a shell script, so a space may carry a backslash before it.
+        for part in text.split("chrome-extension://").skip(1) {
+            if let Some((id, _)) = part.split_once('/') {
+                let valid = id.len() == 32 && id.bytes().all(|b| (b'a'..=b'p').contains(&b));
+                if valid && !ids.iter().any(|i| i == id) {
+                    ids.push(id.to_string());
+                }
+            }
+        }
+        ids
+    }
+
+    fn install_grabbit(
+        &self,
+        app: &CatalogApp,
+        file: &Path,
+        version: &str,
+        keep: bool,
+    ) -> Result<()> {
+        let _lock = self.lock_grabbit()?;
+        let work = self.work()?;
+        let unpacked = work.path().join("files");
+        fs::create_dir(&unpacked).map_err(fail("create", &unpacked))?;
+        unpack(file, &unpacked)?;
+        let entries: Vec<PathBuf> = fs::read_dir(&unpacked)
+            .map_err(fail("read", &unpacked))?
+            .flatten()
+            .map(|e| e.path())
+            .collect();
+        let top = match entries.as_slice() {
+            [only] if only.is_dir() && !only.is_symlink() => only.clone(),
+            _ => unpacked,
+        };
+        let script = top.join("scripts/install.sh");
+        let build = top.join("dist/grabbit");
+        if !script.is_file() || !build.join("grabbit").is_file() {
+            return Err("The Grabbit download is incomplete. Try the update again later.".into());
+        }
+        let found = self.grabbit_version(&build.join("grabbit"))?;
+        // The signed checksum list does not say which release it is from.
+        if found.as_deref() != Some(version) {
+            return Err(format!(
+                "The Grabbit download holds another version than {version}. Try again later."
+            ));
+        }
+
+        // A copy of what is there, to put back if the script fails.
+        let had = self.grabbit_program().is_file();
+        let old_version = had
+            .then(|| self.grabbit_version(&self.grabbit_program()).ok().flatten())
+            .flatten();
+        let backup = work.path().join("backup");
+        if had {
+            fs::create_dir(&backup).map_err(fail("create", &backup))?;
+            for part in GRABBIT_PARTS {
+                let from = self.grabbit_data().join(part);
+                if from.is_dir() {
+                    copy_tree(&from, &backup.join(part)).map_err(fail("copy", &from))?;
+                }
+            }
+        }
+
+        let mut command = self.grabbit_command("bash");
+        command
+            .arg(&script)
+            .arg(&build)
+            .args(self.extension_ids())
+            .current_dir(work.path());
+        let problem = match run(&mut command, Duration::from_secs(600)) {
+            Ok((status, _)) if status.success() => None,
+            Ok((status, output)) => Some(
+                output
+                    .lines()
+                    .last()
+                    .map_or_else(|| status.to_string(), str::to_string),
+            ),
+            Err(error) => Some(error.to_string()),
+        };
+        if let Some(problem) = problem {
+            if had {
+                if let Err(error) = self.restore_grabbit(&backup) {
+                    // The only copy of the old Grabbit: do not delete it with the rest.
+                    let kept = work.keep().join("backup");
+                    return Err(format!(
+                        "Grabbit's installer failed ({problem}) and the old version could not be put back. {error} What was not restored is kept in {}.",
+                        kept.display()
+                    ));
+                }
+            } else {
+                for part in GRABBIT_PARTS {
+                    delete(&self.grabbit_data().join(part))?;
+                }
+            }
+            return Err(format!(
+                "Grabbit's installer failed ({problem}). Grabbit was left as it was; try again."
+            ));
+        }
+
+        let store = self.store(app);
+        let previous = store.join("previous");
+        delete(&previous)?;
+        if keep && had {
+            fs::create_dir_all(&store).map_err(fail("create", &store))?;
+            fs::rename(&backup, &previous).map_err(fail("keep a copy at", &previous))?;
+        }
+        self.write_record(
+            app,
+            &Record {
+                version: version.to_string(),
+                sha256: String::new(),
+                previous: old_version.map(|v| (v, String::new())),
+            },
+        )
+    }
+
+    /// Moves a saved copy back over the installed Grabbit.
+    fn restore_grabbit(&self, from: &Path) -> Result<()> {
+        for part in GRABBIT_PARTS {
+            let saved = from.join(part);
+            if !saved.is_dir() {
+                continue;
+            }
+            let target = self.grabbit_data().join(part);
+            let aside = with_suffix(&target, ".old");
+            delete(&aside)?;
+            if exists(&target) {
+                fs::rename(&target, &aside).map_err(fail("move", &target))?;
+            }
+            if let Err(error) = fs::rename(&saved, &target) {
+                let _ = fs::rename(&aside, &target);
+                return Err(fail("restore", &target)(error));
+            }
+            delete(&aside)?;
+        }
+        Ok(())
+    }
+
+    fn open(&self, app: &CatalogApp) -> Result<()> {
+        let kind = kind(app)?;
+        let ours = match kind {
+            Kind::AppImage => self.appimage(app).file,
+            Kind::Grabbit => self.grabbit_program(),
+        };
+        let mut command = if ours.is_file() {
+            match kind {
+                Kind::AppImage => Command::new(&ours),
+                Kind::Grabbit => self.grabbit_command(&ours),
+            }
+        } else {
+            match self.system(app) {
+                Some(System::Package(program)) => Command::new(program),
+                Some(System::Flatpak(id)) => {
+                    let mut command = Command::new("flatpak");
+                    command.args(["run", &id]);
+                    command
+                }
+                None => return Err(format!("{} is not installed. Install it first.", name(app))),
+            }
+        };
+        command.current_dir(&self.home);
+        launch(&mut command).map_err(|why| {
+            if app.id == "vortexmc" {
+                let os = fs::read_to_string(self.root.join("etc/os-release")).unwrap_or_default();
+                format!(
+                    "VortexMC did not start ({why}). If a system library is missing, copy this into a terminal and then try again: {}",
+                    vortexmc_libraries(&os)
+                )
+            } else {
+                format!(
+                    "{} did not start ({why}). Install it again, then try once more.",
+                    name(app)
+                )
+            }
+        })
+    }
+
+    /// Removes the program and its menu entry. The app's own data stays.
+    fn remove(&self, app: &CatalogApp) -> Result<()> {
+        let kind = kind(app)?;
+        let ours = match kind {
+            Kind::AppImage => self.appimage(app).file,
+            Kind::Grabbit => self.grabbit_program(),
+        };
+        if !ours.is_file() && self.system(app).is_some() {
+            return Err(format!(
+                "{} is installed by your system. Remove it with your system's package manager.",
+                name(app)
+            ));
+        }
+        match kind {
+            Kind::AppImage => {
+                let paths = self.appimage(app);
+                if let Some(link) = &paths.link {
+                    if fs::read_link(link).is_ok_and(|to| to == paths.file) {
+                        delete(link)?;
+                    }
+                }
+                for path in [
+                    &paths.file,
+                    &paths.previous,
+                    &with_suffix(&paths.file, ".update"),
+                    &paths.desktop,
+                    &paths.icon,
+                ] {
+                    delete(path)?;
+                }
+            }
+            Kind::Grabbit => self.remove_grabbit()?,
+        }
+        delete(&self.store(app))
+    }
+
+    fn remove_grabbit(&self) -> Result<()> {
+        let _lock = self.lock_grabbit()?;
+        let data = self.grabbit_data();
+        let wrapper = data.join("grabbit-host");
+        // Only the browser registrations that point at this install.
+        if let Some(path) = wrapper.to_str() {
+            let escaped = path.replace('\\', "\\\\").replace('"', "\\\"");
+            let mine = format!("\"{escaped}\"");
+            for dir in [
+                self.config.join("google-chrome/NativeMessagingHosts"),
+                self.config.join("chromium/NativeMessagingHosts"),
+                self.config
+                    .join("BraveSoftware/Brave-Browser/NativeMessagingHosts"),
+                self.home.join(".mozilla/native-messaging-hosts"),
+            ] {
+                let manifest = dir.join("com.grabbit.host.json");
+                if fs::read_to_string(&manifest).is_ok_and(|text| text.contains(&mine)) {
+                    delete(&manifest)?;
+                }
+            }
+        }
+        let link = self.bin().join("grabbit");
+        if fs::read_link(&link).is_ok_and(|to| to == self.grabbit_program()) {
+            delete(&link)?;
+        }
+        for part in GRABBIT_PARTS {
+            delete(&data.join(part))?;
+        }
+        delete(&wrapper)?;
+        delete(&self.data.join("applications/grabbit.desktop"))?;
+        delete(&self.data.join("icons/hicolor/256x256/apps/grabbit.png"))
+    }
+
+    fn has_previous(&self, app: &CatalogApp) -> bool {
+        match kind(app) {
+            Ok(Kind::AppImage) => {
+                let paths = self.appimage(app);
+                paths.file.is_file() && paths.previous.is_file()
+            }
+            Ok(Kind::Grabbit) => {
+                self.grabbit_program().is_file()
+                    && self.store(app).join("previous/app/grabbit").is_file()
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// Puts the previous version back. It can be done once after an update.
+    fn rollback(&self, app: &CatalogApp) -> Result<()> {
+        let kind = kind(app)?;
+        if !self.has_previous(app) {
+            return Err(format!(
+                "There is no previous version of {} to go back to. Turn on \"Keep the previous version\" before the next update.",
+                name(app)
+            ));
+        }
+        let record = self.record(app);
+        match kind {
+            Kind::AppImage => {
+                let paths = self.appimage(app);
+                fs::rename(&paths.previous, &paths.file).map_err(fail("restore", &paths.file))?;
+            }
+            Kind::Grabbit => {
+                let _lock = self.lock_grabbit()?;
+                let previous = self.store(app).join("previous");
+                self.restore_grabbit(&previous)?;
+                delete(&previous)?;
+            }
+        }
+        let (version, sha256) = record.previous.unwrap_or_default();
+        self.write_record(
+            app,
+            &Record {
+                version,
+                sha256,
+                previous: None,
+            },
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use orbit_core::catalog::Catalog;
+
+    const ID_A: &str = "abcdefghijklmnopabcdefghijklmnop";
+
+    struct Temp {
+        dir: tempfile::TempDir,
+        linux: Linux,
+    }
+
+    fn temp() -> Temp {
+        let dir = tempfile::tempdir().unwrap();
+        // Characters that need care in a menu entry and in scripts.
+        let home = dir.path().join("home of $me 100%");
+        fs::create_dir_all(&home).unwrap();
+        let linux = Linux {
+            data: home.join(".local/share"),
+            config: home.join(".config"),
+            runtime: None,
+            root: dir.path().join("root"),
+            home,
+        };
+        Temp { dir, linux }
+    }
+
+    fn app(id: &str) -> CatalogApp {
+        Catalog::builtin().app(id).unwrap().clone()
+    }
+
+    fn write(path: &Path, text: &str, mode: u32) {
+        place(&mut text.as_bytes(), path, mode).unwrap();
+    }
+
+    fn fake_appimage(dir: &Path, version: &str) -> PathBuf {
+        let path = dir.join(format!("{version}.download"));
+        let script = format!(
+            "#!/bin/sh\n# {version}\nif [ \"$1\" = --appimage-extract ]; then\n  mkdir squashfs-root; echo png > squashfs-root/app.png; ln -s /etc/passwd squashfs-root/0.png\nfi\n"
+        );
+        write(&path, &script, 0o644);
+        path
+    }
+
+    /// An entry of a test archive: a file, or a link when `link` is set.
+    fn archive(path: &Path, entries: &[(&str, &str, bool)]) {
+        let gz =
+            flate2::write::GzEncoder::new(File::create(path).unwrap(), flate2::Compression::fast());
+        let mut tar = tar::Builder::new(gz);
+        for (name, content, link) in entries {
+            let mut header = tar::Header::new_gnu();
+            // Written by hand: the builder itself refuses `..`.
+            header.as_old_mut().name[..name.len()].copy_from_slice(name.as_bytes());
+            header.set_mode(0o755);
+            if *link {
+                header.set_entry_type(tar::EntryType::Symlink);
+                header.set_link_name_literal(content).unwrap();
+                header.set_size(0);
+                header.set_cksum();
+                tar.append(&header, io::empty()).unwrap();
+            } else {
+                header.set_size(content.len() as u64);
+                header.set_cksum();
+                tar.append(&header, content.as_bytes()).unwrap();
+            }
+        }
+        tar.into_inner().unwrap().finish().unwrap();
+    }
+
+    /// The parts of Grabbit's real install scripts that matter here.
+    const INSTALL_SH: &str = r#"#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+build=$1; shift
+data=$XDG_DATA_HOME/grabbit
+mkdir -p "$data" "$HOME/.local/bin" "$XDG_DATA_HOME/applications" "$XDG_CONFIG_HOME/chromium/NativeMessagingHosts"
+rm -rf "$data/app" "$data/extension"
+cp -R "$build" "$data/app"
+cp -R "$root/extension" "$data/extension"
+[ ! -e "$root/broken" ] || { echo "install: broken" >&2; exit 1; }
+ln -sfn "$data/app/grabbit" "$HOME/.local/bin/grabbit"
+touch "$XDG_DATA_HOME/applications/grabbit.desktop"
+(($#)) || set -- ponmlkjihgfedcbaponmlkjihgfedcba
+printf 'GRABBIT_ALLOWED_ORIGINS=%q exec\n' "$(printf 'chrome-extension://%s/ ' "$@")x" >"$data/grabbit-host"
+echo "{\"path\": \"$data/grabbit-host\"}" >"$XDG_CONFIG_HOME/chromium/NativeMessagingHosts/com.grabbit.host.json"
+"#;
+
+    fn fake_grabbit(dir: &Path, version: &str, broken: bool) -> PathBuf {
+        let path = dir.join(format!("grabbit-{version}-{broken}.tar.gz"));
+        let program = format!("#!/bin/sh\necho {version}\n");
+        let mut entries = vec![
+            ("g/scripts/install.sh", INSTALL_SH, false),
+            ("g/dist/grabbit/grabbit", program.as_str(), false),
+            ("g/dist/grabbit/_internal/lib.so.1", "lib", false),
+            ("g/dist/grabbit/lib.so", "_internal/lib.so.1", true),
+            ("g/extension/manifest.json", "{}", false),
+        ];
+        if broken {
+            entries.push(("g/broken", "", false));
+        }
+        archive(&path, &entries);
+        path
+    }
+
+    fn version(linux: &Linux, app: &CatalogApp) -> Option<String> {
+        linux.installed(app).unwrap().and_then(|i| i.version)
+    }
+
+    #[test]
+    fn appimages_install_update_roll_back_and_remove() {
+        for id in ["vortexmc", "cueform", "vidsize"] {
+            let Temp { dir, linux } = temp();
+            let app = app(id);
+            let one = fake_appimage(dir.path(), "1.0.0");
+            let two = fake_appimage(dir.path(), "2.0.0");
+            assert!(linux.installed(&app).unwrap().is_none());
+            assert!(linux.open(&app).unwrap_err().contains("not installed"));
+
+            linux.install(&app, &one, "1.0.0", true).unwrap();
+            let paths = linux.appimage(&app);
+            assert_eq!(version(&linux, &app).as_deref(), Some("1.0.0"));
+            assert_eq!(
+                paths.file.metadata().unwrap().permissions().mode() & 0o777,
+                0o755
+            );
+            assert_eq!(fs::read_to_string(&paths.icon).unwrap(), "png\n");
+            let entry = fs::read_to_string(&paths.desktop).unwrap();
+            assert!(entry.contains(&format!("Name={}\n", app.name)), "{entry}");
+            assert!(
+                entry.contains("home of \\\\$me 100%%") && entry.contains("Exec=\""),
+                "{entry}"
+            );
+            assert!(!linux.has_previous(&app));
+            linux.open(&app).unwrap();
+
+            linux.install(&app, &two, "2.0.0", true).unwrap();
+            linux.install(&app, &two, "2.0.0", true).unwrap();
+            assert_eq!(version(&linux, &app).as_deref(), Some("2.0.0"));
+            assert!(linux.has_previous(&app));
+            linux.rollback(&app).unwrap();
+            assert_eq!(version(&linux, &app).as_deref(), Some("1.0.0"));
+            assert!(!linux.has_previous(&app));
+            assert!(linux.rollback(&app).is_err());
+
+            // The app updated itself: the record no longer counts.
+            write(&paths.file, "#!/bin/sh\n# other\n", 0o755);
+            let found = linux.installed(&app).unwrap().unwrap();
+            assert!(found.version.is_none() && found.sha256.is_some());
+
+            linux.install(&app, &two, "2.0.0", false).unwrap();
+            assert!(!linux.has_previous(&app));
+            if id == "vortexmc" {
+                assert_eq!(
+                    fs::read_link(linux.bin().join("vortexmc")).unwrap(),
+                    paths.file
+                );
+            }
+            linux.remove(&app).unwrap();
+            linux.remove(&app).unwrap();
+            assert!(linux.installed(&app).unwrap().is_none());
+            for path in [&paths.file, &paths.desktop, &paths.icon, &linux.store(&app)] {
+                assert!(!exists(path), "{}", path.display());
+            }
+            assert!(!exists(&linux.bin().join("vortexmc")));
+        }
+    }
+
+    #[test]
+    fn a_failed_update_leaves_the_appimage() {
+        let Temp { dir, linux } = temp();
+        let app = app("cueform");
+        let one = fake_appimage(dir.path(), "1.0.0");
+        linux.install(&app, &one, "1.0.0", true).unwrap();
+        let missing = dir.path().join("missing");
+        let error = linux.install(&app, &missing, "2.0.0", true).unwrap_err();
+        assert!(error.contains("try again"), "{error}");
+        assert_eq!(version(&linux, &app).as_deref(), Some("1.0.0"));
+    }
+
+    #[test]
+    fn grabbit_installs_updates_rolls_back_and_removes() {
+        let Temp { dir, linux } = temp();
+        let app = app("grabbit");
+        let one = fake_grabbit(dir.path(), "1.0.0", false);
+        let two = fake_grabbit(dir.path(), "2.0.0", false);
+        linux.install(&app, &one, "1.0.0", true).unwrap();
+        assert_eq!(version(&linux, &app).as_deref(), Some("1.0.0"));
+        assert!(linux.grabbit_data().join("app/lib.so").is_symlink());
+        assert!(!linux.has_previous(&app));
+        linux.open(&app).unwrap();
+
+        // The person's own extension id survives an update.
+        write(
+            &linux.grabbit_data().join("grabbit-host"),
+            &format!("chrome-extension://{ID_A}/\\ x"),
+            0o755,
+        );
+        linux.install(&app, &two, "2.0.0", true).unwrap();
+        assert_eq!(version(&linux, &app).as_deref(), Some("2.0.0"));
+        assert_eq!(linux.extension_ids(), [ID_A]);
+
+        let broken = fake_grabbit(dir.path(), "3.0.0", true);
+        let error = linux.install(&app, &broken, "3.0.0", true).unwrap_err();
+        assert!(error.contains("broken"), "{error}");
+        assert_eq!(version(&linux, &app).as_deref(), Some("2.0.0"));
+
+        assert!(linux.has_previous(&app));
+        linux.rollback(&app).unwrap();
+        assert_eq!(version(&linux, &app).as_deref(), Some("1.0.0"));
+        assert!(!linux.has_previous(&app));
+
+        // While it is open nothing changes.
+        let open = linux.lock_grabbit().unwrap();
+        assert!(linux
+            .install(&app, &two, "2.0.0", true)
+            .unwrap_err()
+            .contains("Quit it"));
+        assert!(linux.remove(&app).unwrap_err().contains("Quit it"));
+        drop(open);
+
+        let downloads = linux.grabbit_data().join("jobs.db");
+        write(&downloads, "jobs", 0o644);
+        linux.remove(&app).unwrap();
+        assert!(linux.installed(&app).unwrap().is_none());
+        assert!(downloads.is_file());
+        assert!(!exists(&linux.bin().join("grabbit")));
+        assert!(!linux
+            .config
+            .join("chromium/NativeMessagingHosts/com.grabbit.host.json")
+            .exists());
+    }
+
+    #[test]
+    fn archives_cannot_leave_their_folder() {
+        let Temp { dir, .. } = temp();
+        let bad: [&[(&str, &str, bool)]; 6] = [
+            &[("../escape", "x", false)],
+            &[("/tmp/escape", "x", false)],
+            &[("a", "/etc", true)],
+            &[("a", "..", true)],
+            &[("d/a", ".", true), ("d/b", "a/../..", true)],
+            // A file below a link's name: the folder wins and the link cannot be made.
+            &[("a", "d", true), ("a/x", "x", false)],
+        ];
+        for (number, entries) in bad.iter().enumerate() {
+            let tar = dir.path().join(format!("{number}.tar.gz"));
+            archive(&tar, entries);
+            let into = dir.path().join(format!("out{number}"));
+            fs::create_dir(&into).unwrap();
+            assert!(unpack(&tar, &into).is_err(), "case {number}");
+        }
+        assert!(!dir.path().join("escape").exists());
+    }
+
+    #[test]
+    fn a_system_copy_is_opened_but_not_changed() {
+        let Temp { dir, linux } = temp();
+        let app = app("cueform");
+        let program = linux.root.join("usr/bin/cueform");
+        write(&program, "#!/bin/sh\n", 0o755);
+        assert!(linux.installed(&app).unwrap().is_none());
+        write(
+            &linux.root.join("usr/share/applications/Cueform.desktop"),
+            "",
+            0o644,
+        );
+        assert!(linux.installed(&app).unwrap().unwrap().managed_by_system);
+        linux.open(&app).unwrap();
+        let file = fake_appimage(dir.path(), "1.0.0");
+        assert!(linux.install(&app, &file, "1.0.0", true).is_err());
+        assert!(linux.remove(&app).is_err());
+        assert!(program.is_file());
+
+        fs::remove_file(&program).unwrap();
+        let exports = linux
+            .root
+            .join("var/lib/flatpak/exports/share/applications");
+        write(&exports.join("com.cueform.desktop"), "", 0o644);
+        assert!(linux.installed(&app).unwrap().unwrap().managed_by_system);
+    }
+
+    #[test]
+    fn bad_ids_and_other_platforms_are_refused() {
+        let Temp { dir, linux } = temp();
+        let file = fake_appimage(dir.path(), "1.0.0");
+        for id in ["../evil", "a/b", "", ".."] {
+            let mut evil = app("cueform");
+            evil.id = id.into();
+            assert!(linux.install(&evil, &file, "1.0.0", true).is_err(), "{id}");
+            assert!(linux.remove(&evil).is_err(), "{id}");
+        }
+        assert!(linux.installed(&app("ledger")).is_err());
+
+        let mut odd = app("cueform");
+        odd.name = "Cue\nExec=rm".into();
+        linux.install(&odd, &file, "1.0.0", false).unwrap();
+        let entry = fs::read_to_string(linux.appimage(&odd).desktop).unwrap();
+        assert_eq!(entry.matches("\nExec=").count(), 1);
+    }
+
+    #[test]
+    fn a_program_that_stops_at_once_says_why() {
+        let Temp { dir, linux } = temp();
+        let app = app("vortexmc");
+        let file = dir.path().join("f");
+        write(
+            &file,
+            "#!/bin/sh\n[ \"$1\" ] && exit 0\necho 'libfuse.so.2 is missing' >&2\nexit 1\n",
+            0o644,
+        );
+        linux.install(&app, &file, "1.0.0", false).unwrap();
+        write(
+            &linux.root.join("etc/os-release"),
+            "ID=cachyos\nID_LIKE=arch\n",
+            0o644,
+        );
+        // `open` passes no argument, so the script fails as a broken app would.
+        let error = linux.open(&app).unwrap_err();
+        assert!(
+            error.contains("libfuse.so.2 is missing") && error.contains("pacman"),
+            "{error}"
+        );
+    }
+}

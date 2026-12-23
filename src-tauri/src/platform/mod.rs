@@ -1,0 +1,165 @@
+//! Installing, finding, opening and removing apps on each system. Every call
+//! blocks, so run it on a blocking thread.
+
+use std::path::Path;
+
+use orbit_core::catalog::CatalogApp;
+use orbit_core::state::Found;
+use tauri::AppHandle;
+
+#[cfg(target_os = "android")]
+pub mod android;
+#[cfg(target_os = "linux")]
+pub mod linux;
+#[cfg(windows)]
+pub mod windows;
+
+/// What a platform found of one app on this device.
+#[derive(Debug, Clone, Default)]
+pub struct Installed {
+    /// `None` when the version is not recognised.
+    pub version: Option<String>,
+    /// Of the installed file, to look the version up in the release digests.
+    pub sha256: Option<String>,
+    /// Installed by the system (a package or Flatpak): Orbit can only open it.
+    pub managed_by_system: bool,
+}
+
+impl Installed {
+    fn found(self, has_previous: bool) -> Found {
+        Found {
+            version: self.version,
+            sha256: self.sha256,
+            system: self.managed_by_system,
+            has_previous,
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod system {
+    use super::*;
+
+    pub fn installed(_: &AppHandle, app: &CatalogApp) -> Result<Option<Found>, String> {
+        Ok(linux::installed(app)?.map(|i| i.found(linux::has_previous(app))))
+    }
+
+    pub fn install(
+        _: &AppHandle,
+        app: &CatalogApp,
+        file: &Path,
+        version: &str,
+        keep: bool,
+    ) -> Result<(), String> {
+        linux::install(app, file, version, keep)
+    }
+
+    pub fn open(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
+        linux::open(app)
+    }
+
+    pub fn remove(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
+        linux::remove(app)
+    }
+
+    pub fn rollback(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
+        linux::rollback(app)
+    }
+}
+
+#[cfg(windows)]
+mod system {
+    use super::*;
+
+    pub fn installed(_: &AppHandle, app: &CatalogApp) -> Result<Option<Found>, String> {
+        Ok(windows::installed(app)?.map(|i| i.found(windows::has_previous(app))))
+    }
+
+    pub fn install(
+        _: &AppHandle,
+        app: &CatalogApp,
+        file: &Path,
+        version: &str,
+        keep: bool,
+    ) -> Result<(), String> {
+        windows::install(app, file, version, keep)
+    }
+
+    pub fn open(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
+        windows::open(app)
+    }
+
+    pub fn remove(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
+        windows::remove(app)
+    }
+
+    pub fn rollback(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
+        windows::rollback(app)
+    }
+}
+
+#[cfg(target_os = "android")]
+mod system {
+    use super::*;
+
+    pub fn installed(handle: &AppHandle, app: &CatalogApp) -> Result<Option<Found>, String> {
+        Ok(android::installed(handle, app)?.map(|i| i.found(false)))
+    }
+
+    pub fn install(
+        handle: &AppHandle,
+        app: &CatalogApp,
+        file: &Path,
+        version: &str,
+        _keep: bool,
+    ) -> Result<(), String> {
+        android::install(handle, app, file, version)
+    }
+
+    pub fn open(handle: &AppHandle, app: &CatalogApp) -> Result<(), String> {
+        android::open(handle, app)
+    }
+
+    pub fn remove(handle: &AppHandle, app: &CatalogApp) -> Result<(), String> {
+        android::remove(handle, app)
+    }
+
+    pub fn rollback(_: &AppHandle, _: &CatalogApp) -> Result<(), String> {
+        Err("A phone cannot go back to an older version.".into())
+    }
+}
+
+#[cfg(not(any(target_os = "linux", windows, target_os = "android")))]
+mod system {
+    use super::*;
+
+    const NO: &str = "Orbit cannot install apps on this system.";
+
+    pub fn installed(_: &AppHandle, _: &CatalogApp) -> Result<Option<Found>, String> {
+        Ok(None)
+    }
+
+    pub fn install(
+        _: &AppHandle,
+        _: &CatalogApp,
+        _: &Path,
+        _: &str,
+        _: bool,
+    ) -> Result<(), String> {
+        Err(NO.into())
+    }
+
+    pub fn open(_: &AppHandle, _: &CatalogApp) -> Result<(), String> {
+        Err(NO.into())
+    }
+
+    pub fn remove(_: &AppHandle, _: &CatalogApp) -> Result<(), String> {
+        Err(NO.into())
+    }
+
+    pub fn rollback(_: &AppHandle, _: &CatalogApp) -> Result<(), String> {
+        Err(NO.into())
+    }
+}
+
+pub use system::{install, installed, open, remove, rollback};

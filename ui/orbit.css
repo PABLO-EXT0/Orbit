@@ -1,0 +1,42 @@
+.orbit{--ground:#04262b;--ink:#f3f7f4;--paper:#04262b;--head:'League Gothic',Impact,sans-serif;--hw:400;--body:'Instrument Sans',system-ui,sans-serif;--btn:#ffb52e;--btn-ink:#241600;--soft:#ffffff1f;--tile:#ffffff12;--r:24px;--card:#0b3b40;--h1:76px;--h2:60px}
+.orbit .scene{background:radial-gradient(60% 70% at 64% 48%,#0f6a69 0,#0a474b 38%,#04262b 78%)}
+.orbit.phone .scene{background:radial-gradient(95% 50% at 50% 53%,#0f6a69 0,#0a474b 45%,#04262b 85%)}
+.orbit canvas,.orbit .rings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.orbit .rings ellipse{fill:none;stroke:#fff;stroke-width:1.5;opacity:.38;transition:opacity .5s}.orbit .rings .far{stroke-dasharray:2 9;stroke-linecap:round;opacity:.4}
+.orbit[data-view=app] .rings ellipse{opacity:.06}
+.orbit .sun{position:absolute;left:0;top:0;width:128px;height:128px;margin:-64px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,#e9efe6 30%,#a9c0b6 66%,#5f8580 100%);box-shadow:0 0 70px #c8fff055;display:grid;place-items:center;text-align:center;color:#0b3b40;transition:opacity .4s}
+.orbit .sun b{display:block;font-size:14px;line-height:1.1}.orbit.phone .sun{width:92px;height:92px;margin:-46px}.orbit.phone .sun svg{width:30px;height:30px}.orbit.phone .sun b{font-size:13px}
+.orbit .w{position:absolute;left:0;top:0;width:0;height:0;color:inherit;will-change:transform;--s:200px}
+.orbit.phone .w{--s:130px}
+.screen.orbit .w{position:absolute;overflow:visible}
+.orbit .w .planet{position:absolute;width:calc(var(--s)*.66);height:calc(var(--s)*.66);left:calc(var(--s)*-.33);top:calc(var(--s)*-.33);transition:filter .6s,opacity .4s}
+.orbit .w img{position:absolute;width:var(--s);height:var(--s);left:calc(var(--s)/-2);top:calc(var(--s)/-2);transition:filter .6s,opacity .4s}
+.orbit .w .halo{position:absolute;inset:calc(var(--s)/-2);width:var(--s);height:var(--s);border-radius:50%;background:radial-gradient(circle,var(--c) 0,transparent 66%);opacity:.32;transition:opacity .5s}
+.orbit .w svg{position:absolute;width:calc(var(--s)*1.12);height:calc(var(--s)*1.12);left:calc(var(--s)*-.56);top:calc(var(--s)*-.56);transform:rotate(-90deg);opacity:0}
+.orbit .w svg circle{fill:none;stroke:#ffffff2e;stroke-width:2}.orbit .w svg .go{stroke:#ffb52e;stroke-dasharray:100;stroke-dashoffset:calc(100 - 100*var(--p,0));stroke-linecap:round}
+.orbit .w.busy svg{opacity:1}
+.orbit .tag{position:absolute;top:calc(var(--s)*.44);left:-90px;width:180px;text-align:center;line-height:1.15;text-shadow:0 1px 8px #04262b,0 0 2px #04262b;transition:opacity .3s}
+.orbit .tag b{display:block;font:400 34px/1 var(--head)}.orbit.phone .tag b{font-size:25px}
+.orbit .tag span{display:inline-block;margin-top:4px;font-size:16px}.orbit.phone .tag span{font-size:14.500px}.orbit .w.busy .tag{top:calc(var(--s)*.58)}
+.orbit .w.update .tag span{background:#ffb52e;color:#241600;border-radius:12px;padding:3px 10px;font-weight:700;text-shadow:none}
+.orbit .w.absent .art{filter:saturate(.35) brightness(.72)}.orbit .w.none .art{filter:grayscale(1) brightness(.42);opacity:.8}
+.orbit .w.absent .halo,.orbit .w.none .halo{opacity:0}.orbit .w.none .tag{opacity:.75}
+.orbit .w:hover .art,.orbit .w:focus-visible .art{filter:none}
+.orbit .w.fail .tag span{background:#ffb4a8;color:#3a0b05;border-radius:12px;padding:3px 10px;font-weight:700;text-shadow:none}
+.screen.orbit .w:focus-visible{outline:0}.orbit .w:focus-visible .tag b{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px}
+.orbit .w:focus-visible .halo{opacity:.85}
+.orbit[data-view=app] .w .tag{opacity:0}.orbit:not([data-view=home]) .w:not(.me){opacity:0;pointer-events:none}.orbit .w{transition:opacity .4s}.orbit:not([data-view=home]) .sun{opacity:0!important}.orbit[data-view=app] .rings{opacity:0}
+.orbit:not([data-view=home]) .rings{opacity:.15}
+.orbit .hud{left:56px;top:54px;width:270px}.orbit .hud h1{font-size:92px}.orbit .hud p{font-size:17px}
+.orbit.phone .hud{left:22px;right:22px;top:26px;width:auto}.orbit.phone .hud h1{font-size:56px}.orbit.phone .hud p{margin:6px 0 12px;font-size:15px;max-width:210px}.orbit.phone .hud .all{position:absolute;right:0;bottom:-6px}
+.orbit.pc nav{left:50px;bottom:34px;background:#021a1e;border-radius:28px;padding:5px}.orbit nav button{border-radius:24px}.orbit nav [aria-current=page]{background:#f3f7f4;color:#04262b}
+.orbit.phone nav{background:#021a1e}.orbit.phone nav [aria-current=page]{background:none;color:#ffb52e}
+.orbit.pc .panel{right:0;top:0;bottom:0;width:470px;padding:64px 48px 40px 10px}
+.orbit.pc:is([data-view=updates],[data-view=settings]) .panel{left:450px;right:auto;width:680px;padding:64px 6px 50px}
+.orbit.phone .panel{inset:0 0 72px;padding:26px 20px}.orbit.phone[data-view=app] .panel{top:318px;padding-top:4px}
+.orbit.phone{--h1:56px;--h2:48px}
+@media(max-width:380px){.orbit.phone.fill .hud h1{font-size:46px}.orbit.phone.fill .hud p{max-width:170px}}
+/* The screen fills the window. Below 700 px wide it is the phone version. */
+body{margin:0;background:#04262b;overflow:hidden}
+.screen.fill{width:100vw;height:100vh;height:100dvh}
+@media(max-width:1100px){.orbit.pc.fill .hud{width:220px}.orbit.pc.fill .hud h1{font-size:68px}.orbit.pc.fill .panel{width:400px;padding-right:24px}.orbit.pc.fill:is([data-view=updates],[data-view=settings]) .panel{left:0;right:0;width:auto;padding:64px 32px 120px}}
