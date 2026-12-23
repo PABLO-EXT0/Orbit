@@ -13,6 +13,9 @@
         <package android:name="com.cueform" />
         <package android:name="com.grabbit.android" />
         <package android:name="com.vidsize.app" />
+        <package android:name="com.lastgig.app" />
+        <!-- Not in the catalog's Android apps until its certificate is known. -->
+        <package android:name="com.boxcar.app" />
     </queries>
 
     <application>

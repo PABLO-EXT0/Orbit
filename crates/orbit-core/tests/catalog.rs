@@ -15,9 +15,9 @@ fn app<'a>(json: &'a mut Value, id: &str) -> &'a mut Value {
 }
 
 #[test]
-fn the_builtin_list_has_five_apps_with_names_and_colours() {
+fn the_builtin_list_has_seven_apps_with_names_and_colours() {
     let catalog = Catalog::builtin();
-    assert_eq!(catalog.apps.len(), 5);
+    assert_eq!(catalog.apps.len(), 7);
     assert!(catalog
         .apps
         .iter()
@@ -47,12 +47,12 @@ fn only_version_tags_count() {
 
 #[test]
 fn a_remote_list_wins_only_with_a_higher_serial_and_when_valid() {
-    let newer = edited(|j| j["serial"] = json!(2));
-    assert_eq!(Catalog::builtin().replaced_by(&newer).serial, 2);
+    let newer = edited(|j| j["serial"] = json!(3));
+    assert_eq!(Catalog::builtin().replaced_by(&newer).serial, 3);
     let same = edited(|j| j["updated"] = json!("2030-01-01"));
     assert_eq!(Catalog::builtin().replaced_by(&same), Catalog::builtin());
     let broken = edited(|j| {
-        j["serial"] = json!(3);
+        j["serial"] = json!(4);
         app(j, "ledger")["color"] = json!("red");
     });
     assert_eq!(Catalog::builtin().replaced_by(&broken), Catalog::builtin());
@@ -109,4 +109,25 @@ fn a_catalog_signed_like_the_release_is_accepted() {
     let mut changed = catalog.clone();
     changed.push(b' ');
     assert!(minisign(&changed, signature, key).is_err());
+}
+
+#[test]
+fn only_a_tauri_feed_may_be_on_the_repositorys_feed_branch() {
+    let branch = |repo: &str| {
+        format!("https://raw.githubusercontent.com/PABLO-EXT0/{repo}/refs/heads/feed/latest.json")
+    };
+    let accepted = |id: &str, url: String| {
+        Catalog::parse(&edited(|j| app(j, id)["feed"]["url"] = json!(url))).is_ok()
+    };
+    assert!(accepted("lastgig", branch("Lastgig")));
+    assert!(!accepted("lastgig", branch("Boxcar")));
+    assert!(!accepted(
+        "lastgig",
+        branch("Lastgig").replace("/feed/", "/main/")
+    ));
+    assert!(!accepted("lastgig", format!("{}?x", branch("Lastgig"))));
+    assert!(!accepted("ledger", branch("ledger")));
+    let not_nsis =
+        edited(|j| app(j, "vortexmc")["platforms"]["windows-x64"]["per_machine"] = json!(true));
+    assert!(Catalog::parse(&not_nsis).is_err());
 }

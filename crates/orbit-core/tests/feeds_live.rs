@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use orbit_core::catalog::{Catalog, Platform};
-use orbit_core::feeds::{self, Net};
+use orbit_core::feeds::{self, FeedError, Net};
 
 #[tokio::test]
 #[ignore = "needs the network"]
@@ -21,6 +21,7 @@ async fn live_feeds() {
                     r.file.size.unwrap() as f64 / 1e6,
                     r.file.url.rsplit('/').next().unwrap()
                 ),
+                Err(FeedError::Unreleased) => println!("{id:9} {platform:?} not released yet"),
                 Err(e) => {
                     println!("{id:9} {platform:?} FAILED: {e}");
                     failed = true;

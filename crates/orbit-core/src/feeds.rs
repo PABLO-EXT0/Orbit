@@ -44,6 +44,8 @@ pub enum FeedError {
     TooLarge,
     #[error("this app has no release for this device")]
     Platform,
+    #[error("this app has not been released yet")]
+    Unreleased,
     #[error("refused version {found}, which is older than {seen} seen before")]
     Older { found: String, seen: String },
 }
@@ -95,6 +97,12 @@ pub fn url_in_repo(url: &str, repo: &str) -> bool {
         && path.strip_prefix(&releases).is_some_and(|rest| {
             rest.starts_with("download/") || rest.starts_with("latest/download/")
         })
+}
+
+/// The one address outside GitHub's releases that a feed may have: `latest.json`
+/// on the repository's own `feed` branch, which only its release workflow writes.
+pub fn feed_branch_url(repo: &str) -> String {
+    format!("https://raw.githubusercontent.com/{repo}/refs/heads/feed/latest.json")
 }
 
 fn date_of(text: &str) -> Option<String> {
@@ -370,7 +378,11 @@ impl Net {
 
 impl Source for Net {
     async fn small(&self, repo: &str, url: &str, max: usize) -> Result<Vec<u8>, FeedError> {
-        let policy = Policy::github(repo)?;
+        let policy = if url == feed_branch_url(repo) {
+            Policy::feed_branch(repo)?
+        } else {
+            Policy::github(repo)?
+        };
         Ok(self.files.get_small(url, &policy, max).await?)
     }
 
@@ -439,7 +451,16 @@ pub async fn read(
             let signature = get(signature_url.clone()).await?;
             parse_vortexmc(app, platform, &feed, &signature)?
         }
-        Feed::Tauri { url, .. } => parse_tauri(app, platform, &get(url.clone()).await?)?,
+        Feed::Tauri { url, .. } => {
+            let feed = get(url.clone()).await.map_err(|error| match error {
+                // The branch is made by the first release.
+                FeedError::Fetch(DownloadError::Status(404)) if *url == feed_branch_url(repo) => {
+                    FeedError::Unreleased
+                }
+                other => other,
+            })?;
+            parse_tauri(app, platform, &feed)?
+        }
         Feed::Ledger { url } => parse_ledger(app, platform, &get(url.clone()).await?)?,
         Feed::Sums {
             url, signature_url, ..

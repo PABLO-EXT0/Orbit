@@ -118,6 +118,13 @@ pub struct PlatformSpec {
     pub cert_sha256: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_sdk: Option<u32>,
+    /// Windows: the installer is for all users, so it and the uninstaller need
+    /// administrator rights. Orbit asks Windows for them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub per_machine: bool,
+    /// Said before the app is removed: what removing it does not undo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove_note: Option<String>,
 }
 
 impl Catalog {
@@ -238,9 +245,15 @@ impl CatalogApp {
                 vec![url, signature_url]
             }
         };
+        // Tauri's feed may also be on the repository's `feed` branch: its files are
+        // signed. The other kinds lean on the feed, so they stay on releases.
+        let branch = match &self.feed {
+            Feed::Tauri { .. } => Some(crate::feeds::feed_branch_url(&self.repo)),
+            _ => None,
+        };
         if !urls
             .iter()
-            .all(|u| crate::feeds::url_in_repo(u, &self.repo))
+            .all(|u| crate::feeds::url_in_repo(u, &self.repo) || branch.as_ref() == Some(*u))
         {
             return Err("a feed is outside the app's repository".into());
         }
@@ -251,6 +264,9 @@ impl CatalogApp {
             // Ledger's feed has one APK and no keys.
             if spec.key.is_none() && !matches!(self.feed, Feed::Ledger { .. }) {
                 return Err("a platform has no feed key".into());
+            }
+            if spec.per_machine && spec.kind != InstallKind::Nsis {
+                return Err("only an NSIS installer can be for all users".into());
             }
             let android = *platform == Platform::Android;
             if android != (spec.kind == InstallKind::Apk) {

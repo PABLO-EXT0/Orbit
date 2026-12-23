@@ -2,7 +2,7 @@
 """Reads backend/catalog.json, fetches every app's live feed and checks it the way Orbit must.
 
     python3 tools/check_feeds.py                    feeds and signatures only (a few KB)
-    python3 tools/check_feeds.py --files DIR        also download every file and check it (over 700 MB)
+    python3 tools/check_feeds.py --files DIR        also download every file and check it (over 800 MB)
     python3 tools/check_feeds.py --file APP PLATFORM PATH    check a file you already have
 
 Needs: pip install cryptography
@@ -18,6 +18,19 @@ CATALOG = Path(__file__).resolve().parent.parent / "backend" / "catalog.json"
 def get(url):
     request = urllib.request.Request(url, headers={"User-Agent": "Orbit"})
     return urllib.request.urlopen(request, timeout=60)
+
+
+def feed_url_ok(app):
+    """A release of the app's own repository, or latest.json on its feed branch."""
+    releases = f"https://github.com/{app['repo']}/releases/"
+    branch = f"https://raw.githubusercontent.com/{app['repo']}/refs/heads/feed/latest.json"
+    url = app["feed"]["url"]
+    return url.startswith(releases) or (app["feed"]["kind"] == "tauri" and url == branch)
+
+
+def released(app):
+    with get(f"https://github.com/{app['repo']}/releases/latest") as r:      # /releases/tag/... once there is one
+        return "/releases/tag/" in r.url
 
 
 def rsa_ok(data, signature, modulus, exponent):
@@ -62,6 +75,8 @@ def apk_cert(path):
 def read_feed(app):
     """-> version, {platform: {url, sha256, signature}}"""
     f, out = app["feed"], {}
+    if not feed_url_ok(app):
+        raise ValueError("the feed is outside the app's repository")
     raw = get(f["url"]).read()
     if f["kind"] == "vortexmc":
         Ed25519PublicKey.from_public_bytes(base64.b64decode(f["ed25519"])).verify(base64.b64decode(get(f["signature_url"]).read()), raw)
@@ -108,6 +123,8 @@ def main(argv):
         try:
             version, files = read_feed(app)
         except Exception as error:                                                # one broken feed must not hide the rest
+            if getattr(error, "code", None) == 404 and "raw.githubusercontent" in app["feed"]["url"] and not released(app):
+                print(f"{app['name']:9} not released yet"); continue
             print(f"{app['name']:9} FAILED: {type(error).__name__} {error}"); bad = True; continue
         signed = {"vortexmc": "signed feed", "sums": "signed list", "tauri": "signed files", "ledger": "checksum only"}[app["feed"]["kind"]]
         print(f"{app['name']:9} {version:9} {signed}")

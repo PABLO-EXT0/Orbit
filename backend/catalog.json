@@ -1,6 +1,6 @@
 {
   "format": "orbit-catalog",
-  "serial": 1,
+  "serial": 2,
   "updated": "2026-12-23",
   "apps": [
     {
@@ -137,6 +137,62 @@
           "package": "com.vidsize.app",
           "cert_sha256": "d6b3fbdedbf57ce33448c2b084847e17d7370b7c666d3796943cf11117e49e88",
           "min_sdk": 24
+        }
+      }
+    },
+    {
+      "id": "lastgig",
+      "name": "Lastgig",
+      "color": "#e8503f",
+      "what": "Internet quota watcher",
+      "repo": "PABLO-EXT0/Lastgig",
+      "tag": "^lastgig-v(\\d+\\.\\d+\\.\\d+)$",
+      "feed": {
+        "kind": "tauri",
+        "url": "https://raw.githubusercontent.com/PABLO-EXT0/Lastgig/refs/heads/feed/latest.json",
+        "minisign": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg1MzM0MzNCMjlBNUM3QzEKUldUQng2VXBPME16aFlQVlJySUdlZksvNXZQaTlNUW9HUzlkTHlsZGxIbHBXZFRidFVibmh3VE4K"
+      },
+      "platforms": {
+        "linux-x64": {
+          "key": "linux-x86_64",
+          "kind": "appimage",
+          "remove_note": "Lastgig's helper service stays installed. To remove it too, first use Setup, Remove helper inside Lastgig."
+        },
+        "windows-x64": {
+          "key": "windows-x86_64",
+          "kind": "nsis",
+          "per_machine": true,
+          "remove_note": "Windows asks for permission. Lastgig's helper service is removed too, which lifts every pause."
+        },
+        "android": {
+          "key": "android-aarch64",
+          "kind": "apk",
+          "package": "com.lastgig.app",
+          "cert_sha256": "4d8c35713ff0628815ea4457528a646a14d4a7b9175659fc5777923ec0ba9fd0",
+          "min_sdk": 24
+        }
+      }
+    },
+    {
+      "id": "boxcar",
+      "name": "Boxcar",
+      "color": "#36b8d4",
+      "what": "Send photos, videos and files",
+      "repo": "PABLO-EXT0/Boxcar",
+      "tag": "^boxcar-v(\\d+\\.\\d+\\.\\d+)$",
+      "feed": {
+        "kind": "tauri",
+        "url": "https://raw.githubusercontent.com/PABLO-EXT0/Boxcar/refs/heads/feed/latest.json",
+        "minisign": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM1RjBCQzE0RjlDMkRCQUYKUldTdjI4TDVGTHp3TldVVzY5NjZKQzdSdk9FMERJUlFXZktpMmhvWmQ2MUtiVVo5djlkTkg2SjEK"
+      },
+      "platforms": {
+        "linux-x64": {
+          "key": "linux-x86_64",
+          "kind": "appimage"
+        },
+        "windows-x64": {
+          "key": "windows-x86_64",
+          "kind": "nsis"
         }
       }
     }

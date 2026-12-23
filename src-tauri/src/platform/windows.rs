@@ -10,6 +10,7 @@
 
 use std::fs;
 use std::io::{self, Read, Seek};
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -49,10 +50,11 @@ pub fn installed(app: &CatalogApp) -> Result<Option<Installed>, String> {
             ..Installed::default()
         }));
     }
-    Ok(entry(&uninstall_key(app)?).map(|found| Installed {
+    Ok(find(app)?.map(|found| Installed {
         version: found.version,
         sha256: None,
-        managed_by_system: found.all_users,
+        // For all users is Orbit's to change only when its own installer is.
+        managed_by_system: found.all_users && !per_machine(app),
     }))
 }
 
@@ -72,8 +74,10 @@ pub fn install(
     run_package(app, file, version)?;
 
     // The app is installed now; failing to keep a copy only costs the rollback.
+    // An installer that runs as administrator is never kept: the copy would sit
+    // where any program of this user could swap it.
     if let Ok(cache) = cache_dir(&app.id) {
-        if keep_previous {
+        if keep_previous && !per_machine(app) {
             let old = before.and_then(|b| b.version);
             let _ = remember(&cache, file, version, old.as_deref());
         } else {
@@ -111,7 +115,7 @@ pub fn remove(app: &CatalogApp) -> Result<(), String> {
 
 pub fn rollback(app: &CatalogApp) -> Result<(), String> {
     let cache = cache_dir(&app.id)?;
-    if !has_previous(app) {
+    if per_machine(app) || !has_previous(app) {
         return Err(format!(
             "There is no previous version of {} to go back to.",
             app.name
@@ -131,7 +135,8 @@ pub fn rollback(app: &CatalogApp) -> Result<(), String> {
 }
 
 pub fn has_previous(app: &CatalogApp) -> bool {
-    let kept = cache_dir(&app.id).is_ok_and(|c| c.join("previous").join("package").is_file());
+    let kept = !per_machine(app)
+        && cache_dir(&app.id).is_ok_and(|c| c.join("previous").join("package").is_file());
     kept && matches!(installed(app), Ok(Some(i)) if !i.managed_by_system)
 }
 
@@ -142,6 +147,75 @@ fn kind(app: &CatalogApp) -> Result<InstallKind, String> {
         Some(k @ (InstallKind::Inno | InstallKind::Nsis | InstallKind::GrabbitZip)) => Ok(k),
         _ => Err(format!("{} is not made for Windows.", app.name)),
     }
+}
+
+fn per_machine(app: &CatalogApp) -> bool {
+    app.platforms
+        .get(&Platform::WindowsX64)
+        .is_some_and(|s| s.per_machine)
+}
+
+/// The app's uninstall entry.
+fn find(app: &CatalogApp) -> Result<Option<Entry>, String> {
+    let key = uninstall_key(app)?;
+    Ok(if per_machine(app) {
+        // Only what an administrator wrote: its uninstaller is run as one.
+        machine_entry(&key)
+    } else {
+        entry(&key)
+    })
+}
+
+/// A PowerShell single-quoted string.
+fn literal(text: &str) -> String {
+    let mut out = String::from("'");
+    for c in text.chars() {
+        // PowerShell takes the curly quotes for the plain one.
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
+}
+
+/// Starts `program` with `/S` through Windows' administrator question, waits for
+/// it and passes its exit code on.
+fn elevated_script(program: &str) -> String {
+    format!(
+        "$ErrorActionPreference='Stop'; $p = Start-Process -FilePath {} -ArgumentList '/S' -Verb RunAs -Wait -PassThru; exit $p.ExitCode",
+        literal(program)
+    )
+}
+
+fn powershell() -> Command {
+    let system = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    let mut command = Command::new(system.join(r"System32\WindowsPowerShell\v1.0\powershell.exe"));
+    command
+        .args(["-NoProfile", "-NonInteractive"])
+        .stdin(Stdio::null())
+        // PowerShell 7's module path breaks Windows PowerShell.
+        .env_remove("PSModulePath")
+        .creation_flags(CREATE_NO_WINDOW);
+    command
+}
+
+/// Runs an installer or uninstaller that is for all users.
+fn run_elevated(program: &Path) -> io::Result<std::process::ExitStatus> {
+    // While Windows asks, which can take minutes, nobody may change or replace
+    // the file: others may only read it.
+    const FILE_SHARE_READ: u32 = 1;
+    let _locked = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(program)?;
+    let program = program.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    powershell()
+        .args(["-Command", &elevated_script(program)])
+        .status()
 }
 
 fn run_package(app: &CatalogApp, file: &Path, version: &str) -> Result<(), String> {
@@ -181,16 +255,25 @@ fn run_package(app: &CatalogApp, file: &Path, version: &str) -> Result<(), Strin
             } else {
                 &["/S"]
             };
-            let status = Command::new(&setup)
-                .args(args)
-                .current_dir(work.path())
-                .status()
-                .map_err(|e| {
+            let status = if per_machine(app) {
+                run_elevated(&setup)
+            } else {
+                Command::new(&setup)
+                    .args(args)
+                    .current_dir(work.path())
+                    .status()
+            }
+            .map_err(|e| {
                     format!("The {} installer did not start ({e}). Try again, and check that your antivirus did not block it.", app.name)
                 })?;
             if !status.success() {
+                let allow = if per_machine(app) {
+                    " and answer Yes when Windows asks for permission"
+                } else {
+                    ""
+                };
                 return Err(format!(
-                    "The {} installer stopped without finishing ({status}). Close {} and try again.",
+                    "The {} installer stopped without finishing ({status}). Close {}{allow}, then try again.",
                     app.name, app.name
                 ));
             }
@@ -262,27 +345,39 @@ fn uninstall_key(app: &CatalogApp) -> Result<String, String> {
     }
 }
 
+/// An install for all users.
+fn machine_entry(key: &str) -> Option<Entry> {
+    entry_in(key, false)
+}
+
 /// The current user's install first, then one for all users.
 fn entry(key: &str) -> Option<Entry> {
+    entry_in(key, true)
+}
+
+fn entry_in(key: &str, user: bool) -> Option<Entry> {
     let path = format!(r"{UNINSTALL}\{key}");
     let places = [
         (HKEY_CURRENT_USER, KEY_READ, false),
         (HKEY_LOCAL_MACHINE, KEY_READ | KEY_WOW64_64KEY, true),
         (HKEY_LOCAL_MACHINE, KEY_READ | KEY_WOW64_32KEY, true),
     ];
-    places.into_iter().find_map(|(hive, flags, all_users)| {
-        let found = RegKey::predef(hive)
-            .open_subkey_with_flags(&path, flags)
-            .ok()?;
-        let text = |name: &str| found.get_value::<String, _>(name).ok();
-        Some(Entry {
-            version: text("DisplayVersion").and_then(|v| version_in(&v)),
-            all_users,
-            uninstall: text("UninstallString"),
-            icon: text("DisplayIcon"),
-            location: text("InstallLocation"),
+    places
+        .into_iter()
+        .skip(usize::from(!user))
+        .find_map(|(hive, flags, all_users)| {
+            let found = RegKey::predef(hive)
+                .open_subkey_with_flags(&path, flags)
+                .ok()?;
+            let text = |name: &str| found.get_value::<String, _>(name).ok();
+            Some(Entry {
+                version: text("DisplayVersion").and_then(|v| version_in(&v)),
+                all_users,
+                uninstall: text("UninstallString"),
+                icon: text("DisplayIcon"),
+                location: text("InstallLocation"),
+            })
         })
-    })
 }
 
 /// The `.exe` in a registry value: `"C:\a b\x.exe"`, `C:\a b\x.exe,0`.
@@ -320,7 +415,7 @@ fn program(app: &CatalogApp) -> Result<PathBuf, String> {
     let exe = if kind(app)? == InstallKind::GrabbitZip {
         grabbit_root()?.join(r"app\Grabbit.exe")
     } else {
-        let found = entry(&uninstall_key(app)?).ok_or_else(missing)?;
+        let found = find(app)?.ok_or_else(missing)?;
         // Both installers point the icon at the program.
         let by_icon = found.icon.as_deref().and_then(exe_in);
         let by_folder = found
@@ -341,11 +436,10 @@ fn program(app: &CatalogApp) -> Result<PathBuf, String> {
 }
 
 fn run_uninstaller(app: &CatalogApp) -> Result<(), String> {
-    let key = uninstall_key(app)?;
-    let Some(found) = entry(&key) else {
+    let Some(found) = find(app)? else {
         return Ok(());
     };
-    if found.all_users {
+    if found.all_users && !per_machine(app) {
         return Err(for_all_users(&app.name));
     }
     let uninstaller = found
@@ -373,16 +467,18 @@ fn run_uninstaller(app: &CatalogApp) -> Result<(), String> {
             app.name
         )
     };
-    let status = Command::new(&uninstaller)
-        .args(args)
-        .status()
-        .map_err(|_| failed())?;
+    let status = if per_machine(app) {
+        run_elevated(&uninstaller)
+    } else {
+        Command::new(&uninstaller).args(args).status()
+    }
+    .map_err(|_| failed())?;
     if !status.success() {
         return Err(failed());
     }
     // Both uninstallers hand over to a copy of themselves and return early.
     let start = Instant::now();
-    while entry(&key).is_some() {
+    while find(app)?.is_some() {
         if start.elapsed() > Duration::from_secs(120) {
             return Err(failed());
         }
@@ -697,6 +793,17 @@ mod tests {
         bad.name = r"..\Run".into();
         assert!(uninstall_key(&bad).is_err());
         assert!(uninstall_key(&app("ledger")).is_err());
+    }
+
+    #[test]
+    fn only_lastgig_needs_an_administrator() {
+        assert!(per_machine(&app("lastgig")));
+        assert!(!per_machine(&app("boxcar")));
+        assert!(!per_machine(&app("cueform")));
+        assert_eq!(uninstall_key(&app("lastgig")).unwrap(), "Lastgig");
+        let script = elevated_script(r"C:\Users\O'Neil\setup.exe");
+        assert!(script
+            .contains(r"-FilePath 'C:\Users\O''Neil\setup.exe' -ArgumentList '/S' -Verb RunAs"));
     }
 
     #[test]

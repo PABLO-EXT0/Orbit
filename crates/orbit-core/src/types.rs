@@ -74,6 +74,10 @@ pub struct App {
     pub releases: Vec<Release>,
     /// What happened and what to do, set when `status` is `fail`.
     pub error: Option<String>,
+    /// A line for the app's page, such as that there is no release yet.
+    pub note: Option<String>,
+    /// Added to the question before removing.
+    pub remove_note: Option<String>,
     /// Installed by the system's package manager: Orbit can only open it.
     pub system: bool,
     /// There is a version to go back to.
@@ -181,6 +185,8 @@ mod tests {
                 "size": 33163768,
                 "releases": [{"version": "1.3.4", "date": "2026-12-22", "notes": ["A new look."]}],
                 "error": null,
+                "note": null,
+                "remove_note": null,
                 "system": false,
                 "has_previous": true
             }],
