@@ -41,7 +41,7 @@ tools/check_feeds.py   checks every live feed against the catalog; runs daily in
 ### Between the interface and Rust
 Commands: `snapshot()`, `check()`, `install(id)`, `update_all()`, `cancel(id)`, `open(id)`, `remove(id)`, `rollback(id)` (PC), `set_setting(key, value)`, `notes(id)`, `update_self()`.
 Events: `state` (whole snapshot, after a change), `progress {id, step, done, total}` (at most 10 a second).
-Snapshot: `{device, online, checked_at, orbit_version, settings, apps:[{id, status, installed, newest, size, releases:[{version, date, notes[]}], error, system, has_previous}], log:[{id, version, at}], orbit_update}`.
+Snapshot: `{device, online, checked_at, orbit_version, settings, apps:[{id, status, installed, newest, size, releases:[{version, date, notes[]}], error, note, remove_note, system, has_previous}], log:[{id, version, at}], orbit_update}`.
 The interface never receives a path or a URL to run, and never sends one: only app ids from the catalog.
 
 ## Backend
@@ -55,7 +55,10 @@ Each reader returns `{version, date, notes[], file: {url, size, sha256?, signatu
 | Cueform, VidSize | Tauri `latest.json` in `*-channel` | minisign signature per file. Cueform's Android signature is empty today, so use sha256 and the certificate |
 | Grabbit | newest release + `SHA256SUMS` + `.sig` | RSA signature on the list, sha256 of the file |
 | Ledger | `latest.json` | sha256 only, plus the certificate |
+| Lastgig, Boxcar | Tauri `latest.json` on the locked `feed` branch | minisign signature per file, on Android also sha256 and the certificate |
 
+- The one address outside releases is `https://raw.githubusercontent.com/<the app's repo>/refs/heads/feed/latest.json`, for Tauri feeds only, without redirects. Files always come from the repository's releases.
+- A missing feed branch means "Not released yet": no error and no retry, the Install button stays off. Once a release has been seen, a missing feed is an error again.
 - On Android every APK must also have the package name and the signing certificate pinned in the catalog. That covers the weak spots above.
 - Refuse: a lower version than the newest seen, an unknown platform, a URL outside the app's own GitHub repository (redirects to GitHub's file hosts are allowed), files above 600 MB, a bad or missing proof.
 - Cueform, VidSize and Ledger feeds have no size: read `Content-Length` from a GET closed before the body. HEAD returned 401 after the redirect in our test.
@@ -88,6 +91,8 @@ To `<data>/downloads/<sha or version>.part`, resumed with Range + If-Range, one 
 - VortexMC (Inno): `/SILENT /SUPPRESSMSGBOXES /CLOSEAPPLICATIONS /NORESTART`. Cueform, VidSize (NSIS): `/S`. Version from the uninstall key, HKCU then HKLM.
 - Grabbit: unzip, run `install_windows.ps1`, which stops if Grabbit is open.
 - To confirm on the CI Windows machine: the NSIS uninstall key and the silent flags.
+- Lastgig's installer is for all users (`per_machine` in the catalog). Orbit starts it and its uninstaller through Windows' administrator question, reads only the `HKLM` uninstall key, keeps no copy to roll back to (it would be run as administrator from a folder any program can write), and never updates it on its own. To try on a real Windows PC: install, update, remove, and answering No.
+- Removing Lastgig on Linux deletes the AppImage but not its helper service (it lifts every pause while the app is gone). The catalog's `remove_note` says so; the snapshot carries it as `remove_note`.
 
 ### Android
 - Permissions also include `ACCESS_NETWORK_STATE` (Wi-Fi only) and `POST_NOTIFICATIONS` (the update notification).
@@ -95,6 +100,9 @@ To `<data>/downloads/<sha or version>.part`, resumed with Range + If-Range, one 
 - Before committing a session, compare package name, version code and certificate with the catalog and the installed app. A different certificate means "Remove the old copy first", with the warning that its data goes too.
 - Android asks for each install. Later updates may go through without asking; check the exact rule when building. Do not claim update ownership, so the apps' own updaters keep working.
 - Android's new developer verification started in four countries in September 2026 and goes global from 2027: https://developer.android.com/developer-verification/guides . It concerns all of PABLO's apps, not only Orbit.
+
+- Boxcar has no `android` entry because its signing certificate is not known before its first release. After that release, take the SHA-256 from the publish job's summary (check it against the released APK) and add to Boxcar's `platforms`: `"android": {"key": "android-aarch64", "kind": "apk", "package": "com.boxcar.app", "cert_sha256": "<64 lowercase hex, no colons>", "min_sdk": 29}`, raise `serial`, and publish. The package is already in `<queries>`.
+- Orbit 0.1.0 cannot read a catalog with the feed-branch addresses: it rejects the whole file and keeps its built-in five apps. It gets Lastgig and Boxcar by updating Orbit.
 
 ### Orbit's own updates
 The same four checks as any app. PC: Tauri updater. Android: the same install path as the others.

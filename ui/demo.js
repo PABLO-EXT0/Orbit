@@ -21,7 +21,12 @@ const DEMO_APPS = [
   ['vidsize', 'VidSize', '#ffc845', [214.7, 20.8], [
     ['0.1.10', '2026-12-22', ['Pause all and start all.', 'See the progress from every tab.', 'Delete the original once you confirm the new copy is good.']],
     ['0.1.9', '2026-12-22', ['AV1 works on phones without an AV1 chip.', 'The queue scrolls.']]]],
+  ['lastgig', 'Lastgig', '#e8503f', [85.6, 16.6], [
+    ['0.1.0', '2026-12-23', ['First release: see how much of the internet quota each app uses, and pause it.']]]],
+  ['boxcar', 'Boxcar', '#36b8d4', [null, null], []],
 ];
+/* Apps with no release yet, and the devices they will be for */
+const DEMO_UNRELEASED = { boxcar: ['pc'] };
 /* Two apps that could arrive with a newer catalog: Orbit has no artwork for them. */
 const DEMO_EXTRA = [
   ['sender', 'File sender', '#4fd1a5', [12.4, 8.1], [['0.2.0', '2026-12-20', ['Send a whole folder.']], ['0.1.0', '2026-12-01', ['First version.']]]],
@@ -38,11 +43,13 @@ function demoSnapshot(scenario, device, now = Date.now()) {
   const at = Math.floor(now / 1000), d = device === 'phone' ? 1 : 0;
   const have = DEMO_HAVE[scenario === 'offline' ? 'updates' : scenario] ?? DEMO_HAVE.updates;
   const apps = [...DEMO_APPS, ...(scenario === 'states' ? DEMO_EXTRA : [])].map(([id, name, color, sizes, rel]) => {
-    const h = have[device][id] ?? null, made = sizes[d] != null;
+    const h = have[device][id] ?? null, unreleased = DEMO_UNRELEASED[id]?.includes(device) ?? false, made = sizes[d] != null || unreleased;
     const status = !made ? 'none' : h === null ? 'absent' : typeof h === 'string' ? h : h > 0 ? 'update' : 'ok';
     const installed = !made || h === null || h === 'unknown' ? null : typeof h === 'number' ? rel[h][0] : rel[1]?.[0] ?? null;
     return {
-      id, name, color, status, installed, newest: rel[0][0], size: made ? Math.round(sizes[d] * 1e6) : null,
+      id, name, color, status, installed, newest: rel[0]?.[0] ?? null, size: sizes[d] != null ? Math.round(sizes[d] * 1e6) : null,
+      note: unreleased ? 'Not released yet.' : null,
+      remove_note: id !== 'lastgig' || !made ? null : device === 'pc' ? 'Its helper service stays installed. To remove it too, first use Setup, Remove helper inside Lastgig.' : null,
       releases: rel.map(([version, date, notes]) => ({ version, date, notes })),
       system: false, has_previous: status === 'update' && installed != null,
       error: status === 'fail' ? 'The download stopped half way. Check the internet and try again. Nothing was changed.' : null,

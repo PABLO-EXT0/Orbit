@@ -1,7 +1,7 @@
 //! What Orbit knows and does: checks, and downloads and installs, one install at
 //! a time, with `state` and `progress` events.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -44,6 +44,8 @@ struct Data {
     jobs: BTreeMap<String, Option<oneshot::Sender<()>>>,
     errors: BTreeMap<String, String>,
     online: bool,
+    /// Apps in the list that have not had a first release.
+    unreleased: BTreeSet<String>,
     failed_at: Option<i64>,
     orbit_update: Option<String>,
 }
@@ -128,6 +130,7 @@ impl Hub {
                 jobs: BTreeMap::new(),
                 errors: BTreeMap::new(),
                 online: true,
+                unreleased: BTreeSet::new(),
                 failed_at: None,
                 orbit_update: None,
             }),
@@ -152,14 +155,18 @@ impl Hub {
     }
 
     fn view(data: &Data, app: &CatalogApp) -> App {
-        state::view(
+        let mut view = state::view(
             app,
             Platform::current(),
             &data.store,
             data.found.get(&app.id),
             data.jobs.contains_key(&app.id),
             data.errors.get(&app.id).map(String::as_str),
-        )
+        );
+        if data.unreleased.contains(&app.id) && view.newest.is_none() {
+            view.note = Some("Not released yet.".into());
+        }
+        view
     }
 
     fn snapshot_of(&self, data: &Data) -> Snapshot {
@@ -335,8 +342,14 @@ impl Hub {
                 match result {
                     Ok(release) => {
                         good += 1;
+                        data.unreleased.remove(id);
                         data.errors.remove(id);
                         data.store.found(app, release);
+                    }
+                    // Not a failure: nothing to retry and nothing to tell.
+                    Err(FeedError::Unreleased) if !data.store.latest.contains_key(id) => {
+                        data.unreleased.insert(id.into());
+                        data.errors.remove(id);
                     }
                     Err(error) => {
                         bad += 1;
@@ -388,6 +401,15 @@ impl Hub {
             Self::updates(&data)
                 .into_iter()
                 .filter(|a| a.status == Status::Update)
+                // Windows asks for administrator rights, which nobody expects unasked.
+                .filter(|a| {
+                    !cfg!(windows)
+                        || data
+                            .catalog
+                            .app(&a.id)
+                            .and_then(|c| c.platforms.get(&Platform::WindowsX64))
+                            .is_none_or(|s| !s.per_machine)
+                })
                 // Not what the person has just gone back from.
                 .filter(|a| !data.store.skips(&a.id, a.newest.as_deref()))
                 .filter(|a| !settings.ask || a.size.is_some_and(|s| s <= BIG))

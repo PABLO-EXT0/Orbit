@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use orbit_core::catalog::{Catalog, CatalogApp, Platform};
+use orbit_core::download::{DownloadError, Policy};
 use orbit_core::feeds::{self, ApiReply, FeedError, History, Source};
 
 use Platform::{Android, LinuxX64, WindowsX64};
@@ -42,6 +43,9 @@ impl Source for Samples {
     async fn small(&self, repo: &str, url: &str, _max: usize) -> Result<Vec<u8>, FeedError> {
         let id = match repo.rsplit('/').next().unwrap() {
             "VortexMC-releases" => "vortexmc",
+            "Lastgig" => "lastgig",
+            // Not released: there is no feed branch.
+            "Boxcar" => return Err(DownloadError::Status(404).into()),
             other => other,
         };
         let file = url.rsplit('/').next().unwrap();
@@ -84,6 +88,10 @@ async fn every_app_reads_on_every_platform() {
     let mut found = Vec::new();
     for platform in [LinuxX64, WindowsX64, Android] {
         for (id, result) in feeds::check_all(&Samples::default(), &catalog, platform, &seen).await {
+            if id == "boxcar" {
+                assert!(matches!(result, Err(FeedError::Unreleased)), "{result:?}");
+                continue;
+            }
             let release = result.unwrap_or_else(|e| panic!("{id} {platform:?}: {e}"));
             assert!(release.file.size.unwrap() > 0);
             assert!(release.file.sha256.is_some() || release.file.signature.is_some());
@@ -97,6 +105,7 @@ async fn every_app_reads_on_every_platform() {
         [
             "cueform 0.1.87",
             "grabbit 1.6.9",
+            "lastgig 0.1.0",
             "ledger 2.0.112",
             "vidsize 0.1.10",
             "vortexmc 1.3.4"
@@ -247,4 +256,65 @@ async fn history_is_filtered_sorted_and_cached() {
     assert_eq!(versions, ["0.1.87", "0.1.86", "0.1.9"]);
     assert_eq!(shown[1].notes, ["Small fixes."]);
     assert_eq!(History::default().releases, []);
+}
+
+#[tokio::test]
+async fn lastgigs_feed_branch_and_signed_names() {
+    let app = app("lastgig");
+    for platform in [LinuxX64, WindowsX64, Android] {
+        let r = feeds::read(&Samples::default(), &app, platform, None)
+            .await
+            .unwrap();
+        assert!(r.file.url.contains("/releases/download/lastgig-v0.1.0/"));
+        // The trusted comment names the file and version, as Orbit requires.
+        let text = base64_decode(r.file.signature.as_deref().unwrap());
+        let comment = text
+            .lines()
+            .find_map(|l| l.strip_prefix("trusted comment: "))
+            .unwrap();
+        assert!(orbit_core::verify::names(comment, &r.file.url, &r.version));
+    }
+    // A file on the feed branch is never something to install.
+    let source = edited(
+        "lastgig-latest.json",
+        "https://github.com/PABLO-EXT0/Lastgig/releases/download/lastgig-v0.1.0/",
+        "https://raw.githubusercontent.com/PABLO-EXT0/Lastgig/refs/heads/feed/",
+    );
+    let got = feeds::read(&source, &app, LinuxX64, None).await;
+    assert!(matches!(got, Err(FeedError::Outside)), "{got:?}");
+}
+
+#[test]
+fn the_raw_host_is_for_this_repositorys_feed_branch_only() {
+    let refused = |url: &str| {
+        let policy = Policy::feed_branch("PABLO-EXT0/Lastgig").unwrap();
+        let files = orbit_core::download::Downloader::new("unused").unwrap();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        matches!(
+            runtime.block_on(files.get_small(url, &policy, 10)),
+            Err(DownloadError::Refused)
+        )
+    };
+    for url in [
+        "https://raw.githubusercontent.com/PABLO-EXT0/Lastgig/refs/heads/main/latest.json",
+        "https://raw.githubusercontent.com/PABLO-EXT0/Lastgig/refs/tags/feed/latest.json",
+        "https://raw.githubusercontent.com/PABLO-EXT0/Lastgig/refs/heads/feed/../main/latest.json",
+        "https://raw.githubusercontent.com/PABLO-EXT0/Lastgig/refs/heads/feed%2f..%2fmain/x",
+        "https://raw.githubusercontent.com/someone/Lastgig/refs/heads/feed/latest.json",
+        "https://raw.githubusercontent.com.example.com/PABLO-EXT0/Lastgig/refs/heads/feed/latest.json",
+        "http://raw.githubusercontent.com/PABLO-EXT0/Lastgig/refs/heads/feed/latest.json",
+    ] {
+        assert!(refused(url), "{url}");
+    }
+}
+
+fn base64_decode(text: &str) -> String {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(text)
+        .unwrap();
+    String::from_utf8(bytes).unwrap()
 }

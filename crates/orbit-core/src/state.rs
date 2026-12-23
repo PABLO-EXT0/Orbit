@@ -181,6 +181,10 @@ pub fn view(
         size: latest.and_then(|r| r.file.size),
         releases,
         error: error.filter(|_| status == Status::Fail).map(str::to_string),
+        note: None,
+        remove_note: platform
+            .and_then(|p| app.platforms.get(&p))
+            .and_then(|s| s.remove_note.clone()),
         system: found.is_some_and(|f| f.system),
         has_previous: !busy && found.is_some_and(|f| f.has_previous),
     }
