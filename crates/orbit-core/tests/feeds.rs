@@ -318,3 +318,19 @@ fn base64_decode(text: &str) -> String {
         .unwrap();
     String::from_utf8(bytes).unwrap()
 }
+
+#[test]
+fn a_kept_history_spares_github_only_when_it_has_the_newest_release() {
+    let mut history = orbit_core::feeds::History::default();
+    assert!(!history.covers("1.0.0"));
+    history.releases.push(orbit_core::types::Release {
+        version: "1.0.0".into(),
+        date: None,
+        notes: Vec::new(),
+    });
+    // Without its file digest an installed AppImage would not be recognised.
+    assert!(!history.covers("1.0.0"));
+    history.digests.insert("ab".into(), "1.0.0".into());
+    assert!(history.covers("1.0.0"));
+    assert!(!history.covers("1.0.1"));
+}

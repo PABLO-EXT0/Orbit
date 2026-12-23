@@ -20,13 +20,15 @@ const ART = {
   cueform: { what: 'Music player with plugins', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   grabbit: { what: 'Video and playlist downloader', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   vidsize: { what: 'Video compressor', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
+  lastgig: { what: 'Internet quota watcher', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
+  boxcar: { what: 'Send photos, videos and files', runs: 'Windows and Linux', icon: 'png', shots: [] },
 };
 const art = id => Object.hasOwn(ART, id) ? ART[id] : null;
 const planet = (app, size) => h('span', { class: 'planet art', style: { '--c': cleanColor(app.color), ...(size && { width: size + 'px', height: size + 'px' }) } });
 const icon = (app, n = 44) => art(app.id) ? h('img', { class: 'icon', src: `img/icon-${app.id}.${art(app.id).icon}`, width: n, height: n, alt: '' }) : planet(app, n);
 
 const G = { // small line icons
-  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', updates: 'M12 4v11m-5-5 5 5 5-5M5 20h14', settings: 'M4 7h9m5 0h2M4 17h3m5 0h8M15.5 4.5v5M9.500 14.500v5', back: 'M14 5l-7 7 7 7M8 12h12', bin: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13' };
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', updates: 'M12 4v11m-5-5 5 5 5-5M5 20h14', refresh: 'M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5', settings: 'M4 7h9m5 0h2M4 17h3m5 0h8M15.5 4.5v5M9.500 14.500v5', back: 'M14 5l-7 7 7 7M8 12h12', bin: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13' };
 const stroke = (d, size, width = 2) => h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, h('path', { d }));
 
 /* ---------- buttons ---------- */
@@ -40,6 +42,15 @@ function act(s, app, cls = '') {
 function allButton(s, cls = '') {
   const n = s.snap.apps.filter(hasUpdate).length;
   return n && s.snap.online ? h('button', { class: 'act all ' + cls, 'data-do': 'all' }, n > 1 ? 'Update all' : 'Update now') : null;
+}
+
+/* aria-disabled rather than disabled, so the button keeps the focus while it works */
+function setChecking(b, on) {
+  b.setAttribute('aria-disabled', String(on)); b.setAttribute('aria-busy', String(on));
+  b.setAttribute('aria-label', on ? 'Checking for new versions' : 'Refresh: get the newest versions');
+}
+function refreshButton() {
+  return h('button', { class: 'refresh', 'data-do': 'check' }, stroke(G.refresh, 22));
 }
 
 /* ---------- pages ---------- */
@@ -75,10 +86,12 @@ function appPage(s, app) {
       here && device === 'pc' && app.has_previous && soft('rollback', 'Go back'),
       here && !app.system && h('button', { class: 'round', 'data-do': 'remove', 'data-id': app.id, 'aria-label': 'Remove ' + app.name }, stroke(G.bin, 22))),
     fail(app),
+    // unless the button already says it
+    app.note && action(app, device)[1] !== noteText(app) && h('p', { class: 'note' }, app.note),
     app.system && h('p', null, 'Updated by your system.'),
     h('dl', { class: 'facts' },
       app.status !== 'none' && fact('On ' + DEV[device], app.installed ?? (isInstalled(app) ? 'Version not recognised' : 'Not installed')),
-      fact('Newest', app.newest ?? 'Not checked yet'),
+      fact('Newest', app.newest ?? (app.note ? 'None yet' : 'Not checked yet')),
       app.status !== 'none' && app.newest != null && fact('Download', mb(app.size)),
       a && fact('Made for', a.runs)),
     r ? h('section', { class: 'new' }, h('h3', null, `${k ? 'In' : 'New in'} ${r.version} `, h('small', null, dayText(r.date))), notes(r.notes)) : h('p', null, 'No release notes yet.'),
@@ -89,10 +102,10 @@ function appPage(s, app) {
 }
 
 function updatesPage(s) {
-  const { apps, log, online } = s.snap, rows = [...wants(s.snap), ...apps.filter(a => a.status === 'busy' || a.status === 'fail')];
-  const [title, text] = headline(s.snap, s.progress);
+  const { apps, log, online } = s.snap, checking = s.isChecking(), rows = [...wants(s.snap), ...apps.filter(a => a.status === 'busy' || a.status === 'fail')];
+  const [title, text] = headline({ ...s.snap, checking }, s.progress);
   return [
-    h('header', { class: 'page-head' }, h('div', null, h('h2', null, title), h('p', null, text)), allButton(s, 'big')),
+    h('header', { class: 'page-head' }, h('div', null, h('h2', null, title), h('p', null, text)), h('div', { class: 'head-act' }, refreshButton(), allButton(s, 'big'))),
     h('div', { class: 'rows' }, rows.length ? rows.map(a => h('article', { class: 'row' }, icon(a, 52),
       h('div', { class: 'row-t' },
         h('h3', null, h('button', { 'data-do': 'app', 'data-id': a.id }, a.name)),
@@ -122,7 +135,7 @@ function settingsPage(s) {
       row('notify', 'Tell me when an update is out', 'One notification, not one per app.')),
     h('div', { class: 'about' }, h('span', null, h('b', null, 'Orbit ' + orbit_version),
       h('small', null, online ? checkedText(checked_at) : 'No internet. ' + checkedText(checked_at))),
-      h('button', { class: 'act soft', 'data-do': 'check' }, 'Check now')),
+      h('button', { class: 'act soft', 'data-do': 'check', 'aria-disabled': String(s.isChecking()) }, s.isChecking() ? 'Checking' : 'Check now')),
     s.snap.orbit_update && h('div', { class: 'about' }, h('span', null, h('b', null, `Orbit ${s.snap.orbit_update} is out`),
       h('small', null, 'Orbit restarts after updating.')),
       h('button', { class: 'act', 'data-do': 'self', disabled: !online }, 'Update Orbit')),
@@ -135,17 +148,19 @@ const focusKey = e => e?.dataset && [e.dataset.do ?? '', e.dataset.id ?? '', e.d
 
 class Screen {
   constructor(el, backend) {
-    Object.assign(this, { el, backend, snap: null, progress: {}, history: {}, tab: 'home', app: null, pick: 0, layout: 'pc' });
+    Object.assign(this, { el, backend, snap: null, progress: {}, history: {}, checking: false, tab: 'home', app: null, pick: 0, layout: 'pc' });
     el.className = 'screen pc orbit fill'; el.dataset.view = 'home';
     el.append(
       this.scene = h('div', { class: 'scene' }),
       this.hud = h('div', { class: 'hud' }),
+      this.refresh = refreshButton(),
       this.panel = h('main', { class: 'panel', tabindex: -1 }),
       this.nav = h('nav', { 'aria-label': 'Orbit' }, ['home', 'updates', 'settings'].map(t =>
         h('button', { 'data-do': 'tab', 'data-tab': t }, stroke(G[t], 22), h('span', null, t[0].toUpperCase() + t.slice(1)), h('i', { class: 'badge' })))),
       this.back = h('button', { class: 'back', 'data-do': 'back', 'aria-label': 'Back' }, stroke(G.back, 22)),
       this.sheet = h('div', { class: 'sheet', hidden: true }),
       this.toast = h('div', { class: 'toast', role: 'status' }));
+    this.refresh.hidden = true;
     el.onclick = e => { const b = e.target.closest('[data-do]'); if (b && !this.dragged) this.do(b.dataset.do, b.dataset); this.dragged = false; };
     el.onchange = e => { const key = e.target.dataset.set; if (key) this.send('set_setting', { key, value: e.target.checked }).then(ok => ok || this.sync()); };
     document.addEventListener('keydown', e => {
@@ -167,7 +182,7 @@ class Screen {
     }
   }
   update(snap) {
-    this.snap = snap; this.nav.hidden = false;
+    this.snap = snap; this.nav.hidden = false; this.refresh.hidden = false;
     for (const id in this.progress) if (!snap.apps.some(a => a.id === id && a.status === 'busy')) delete this.progress[id];
     if (this.app && !this.find(this.app)) this.app = null;
     this.sync();
@@ -177,13 +192,28 @@ class Screen {
     this.el.classList.toggle('pc', layout === 'pc'); this.el.classList.toggle('phone', layout === 'phone');
     if (this.snap) { Home.turn(this); this.sync(); }
   }
+  isChecking() { return this.checking || !!this.snap?.checking; }
+  /* The button, and the state of the last check as a sentence */
+  async check() {
+    if (this.isChecking()) return;
+    this.checking = true; this.sync();
+    let text;
+    try {
+      const report = await this.backend.call('check');
+      text = checkText(report, this.snap.orbit_update);
+    } catch (e) { text = typeof e === 'string' ? e : 'The check did not work. Nothing was changed.'; }
+    this.checking = false; this.sync(); this.say(text);
+  }
   find(id) { return this.snap.apps.find(a => a.id === id); }
   sync() {
     if (!this.snap) return;
     const { el, tab, app } = this, view = app ? 'app' : tab, active = document.activeElement;
     const inside = [this.hud, this.panel].find(c => c.contains(active)), focused = inside && focusKey(active), id = active?.dataset?.id;
     el.dataset.view = view; el.dataset.app = app || '';
-    const [title, text] = headline(this.snap, this.progress), n = wants(this.snap).length;
+    // The hook for the refresh animation: .screen[data-checking] while GitHub is being asked
+    const checking = this.isChecking(), snap = { ...this.snap, checking };
+    el.toggleAttribute('data-checking', checking);
+    const [title, text] = headline(snap, this.progress), n = wants(this.snap).length;
     this.hud.replaceChildren(h('h1', null, title), h('p', null, text), allButton(this) ?? '');
     for (const b of this.nav.children) {
       b.setAttribute('aria-current', !app && b.dataset.tab === tab ? 'page' : 'false');
@@ -193,6 +223,8 @@ class Screen {
     const page = view === 'app' ? appPage(this, this.find(app)) : view === 'updates' ? updatesPage(this) : view === 'settings' ? settingsPage(this) : [];
     this.panel.replaceChildren(...page.filter(Boolean));
     this.panel.scrollTop = keep; this.key = key; this.panel.inert = view === 'home'; this.hud.inert = view !== 'home';
+    this.refresh.inert = view !== 'home' || !this.sheet.hidden;
+    for (const b of el.querySelectorAll('.refresh')) setChecking(b, checking);
     Home.sync(this); this.tick();
     if (focused) {
       const all = [...inside.querySelectorAll('button:not(:disabled), input')];
@@ -208,7 +240,7 @@ class Screen {
       this.el.querySelectorAll(`[data-pt="${id}"]`).forEach(e => e.textContent = stepText(p));
     }
   }
-  say(t) { this.toast.textContent = t; this.toast.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => this.toast.classList.remove('on'), 3200); }
+  say(t) { this.toast.textContent = t; this.toast.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => this.toast.classList.remove('on'), Math.max(3200, t.length * 60)); }
   /* Commands carry app ids and setting names only */
   async send(command, args) {
     try { await this.backend.call(command, args); return true; }
@@ -221,7 +253,7 @@ class Screen {
       h('h3', null, title), h('p', null, text), h('div', null, cancel, h('button', { class: 'act ' + cls, 'data-do': 'yes' }, yes))));
     this.sheet.hidden = false; this.yes = run; this.behind(true); cancel.focus({ preventScroll: true });
   }
-  behind(inert) { for (const e of [this.scene, this.hud, this.panel, this.nav, this.back]) e.inert = inert; }
+  behind(inert) { for (const e of [this.scene, this.hud, this.refresh, this.panel, this.nav, this.back]) e.inert = inert; }
   close() {
     this.sheet.hidden = true; this.yes = null; this.behind(false); this.sync();
     [...this.el.querySelectorAll('button')].find(b => focusKey(b) === this.opener && !b.closest('[inert]'))?.focus({ preventScroll: true });
@@ -257,13 +289,10 @@ class Screen {
     else if (k === 'install') this.download([app], `${app.status === 'absent' ? 'Install' : 'Update'} ${app.name}?`, () => this.send('install', { id }));
     else if (k === 'all') this.download(wants(this.snap), 'Update everything?', () => this.send('update_all'));
     else if (k === 'cancel') this.send('cancel', { id }).then(ok => ok && this.say('Stopped. Nothing was changed.'));
-    else if (k === 'check') {
-      if (!this.snap.online) this.say('No internet. Trying anyway.');
-      this.send('check').then(ok => ok && this.say(this.snap.online ? 'Checked all your apps.' : 'No internet, so nothing was checked.'));
-    }
+    else if (k === 'check') this.check();
     else if (k === 'self') { this.say('Downloading the new Orbit.'); this.send('update_self'); }
     else if (k === 'rollback') this.ask(`Go back to the previous ${app.name}?`, 'The version you have now is replaced.', 'Stay', 'Go back', () => this.send('rollback', { id }));
-    else if (k === 'remove') this.ask(`Remove ${app.name}?`, this.snap.device === 'pc' ? 'Its settings and files stay on this PC.' : 'Android also deletes what the app saved on this phone.', 'Keep it', 'Remove', () => this.send('remove', { id }), 'bad');
+    else if (k === 'remove') this.ask(`Remove ${app.name}?`, [this.snap.device === 'pc' ? 'Its settings and files stay on this PC.' : 'Android also deletes what the app saved on this phone.', app.remove_note].filter(Boolean).join(' '), 'Keep it', 'Remove', () => this.send('remove', { id }), 'bad');
     else if (k === 'yes' || k === 'no') { const run = this.yes; this.close(); if (k === 'yes') run?.(); }
   }
 }

@@ -58,7 +58,7 @@ function demoSnapshot(scenario, device, now = Date.now()) {
   return {
     device, online: scenario !== 'offline', checked_at: scenario === 'offline' ? at - 7200 : at, orbit_version: DEMO_VERSION,
     settings: { check: true, ask: true, notify: true, auto: false, keep: false, wifi: true },
-    orbit_update: null, apps, log: scenario === 'first' ? [] : [{ id: device === 'pc' ? 'grabbit' : 'cueform', version: device === 'pc' ? '1.6.9' : '0.1.87', at: at - 86400 }],
+    orbit_update: null, checking: false, apps, log: scenario === 'first' ? [] : [{ id: device === 'pc' ? 'grabbit' : 'cueform', version: device === 'pc' ? '1.6.9' : '0.1.87', at: at - 86400 }],
   };
 }
 
@@ -85,7 +85,14 @@ function demoBackend(scenario, device) {
   }
   const commands = {
     snapshot: () => snap,
-    check: () => { if (snap.online) snap.checked_at = Math.floor(Date.now() / 1000); changed(); },
+    check: async () => {
+      snap.checking = true; changed();
+      await new Promise(done => setTimeout(done, 1500));
+      snap.checking = false;
+      if (snap.online) snap.checked_at = Math.floor(Date.now() / 1000);
+      changed();
+      return { checked: snap.online ? snap.apps.filter(a => a.status !== 'none' && a.newest).length : 0, updates: wants(snap).map(a => a.name), failed: [], offline: !snap.online, list_failed: false, notes_failed: false, limited: false, limited_until: null };
+    },
     install: ({ id }) => install(id),
     update_all: () => wants(snap).forEach(a => install(a.id)),
     cancel: ({ id }) => { stop(id); const a = find(id); a.status = idle(a); changed(); },
@@ -97,7 +104,7 @@ function demoBackend(scenario, device) {
     update_self: () => {},
   };
   return {
-    call: async (command, args = {}) => structuredClone(commands[command](args)),
+    call: async (command, args = {}) => structuredClone(await commands[command](args)),
     on: async (event, handler) => {
       handlers[event] = handler;
       // the busy app of ?demo=states stays half way, so it can be looked at

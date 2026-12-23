@@ -10,7 +10,7 @@ const scripts = [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1]);
 const load = () => {
   const ctx = vm.createContext({ structuredClone, setTimeout, setInterval, clearInterval });
   vm.runInContext(read('model.js') + read('demo.js') +
-    ';globalThis.out = { mb, cleanColor, dayText, headline, line, action, stepText, fraction, totalText, demoSnapshot, demoBackend }', ctx);
+    ';globalThis.out = { mb, cleanColor, dayText, headline, line, action, checkText, stepText, fraction, totalText, demoSnapshot, demoBackend }', ctx);
   return ctx.out;
 };
 const plain = value => JSON.parse(JSON.stringify(value)); // out of the vm's realm
@@ -42,7 +42,7 @@ test('the demo shows every status on both devices, in the shape of types.rs', ()
   for (const device of ['pc', 'phone']) {
     const snap = demoSnapshot('states', device);
     assert.deepEqual([...new Set(snap.apps.map(a => a.status))].sort(), [...STATUSES].sort());
-    assert.deepEqual(Object.keys(snap).sort(), ['apps', 'checked_at', 'device', 'log', 'online', 'orbit_update', 'orbit_version', 'settings']);
+    assert.deepEqual(Object.keys(snap).sort(), ['apps', 'checked_at', 'checking', 'device', 'log', 'online', 'orbit_update', 'orbit_version', 'settings']);
     for (const a of snap.apps)
       assert.deepEqual(Object.keys(a).sort(), ['color', 'error', 'has_previous', 'id', 'installed', 'name', 'newest', 'note', 'releases', 'remove_note', 'size', 'status', 'system']);
   }
@@ -105,4 +105,32 @@ test('every app with artwork has its pictures', () => {
     for (const file of [`img/icon-${id}.${a.icon}`, `img/world-${id}.webp`, ...a.shots.map(d => `img/shot-${id}-${d}.webp`)])
       assert.ok(existsSync(new URL(file, ui)), file);
   }
+});
+
+test('an app with no release yet says so instead of "Not checked yet"', () => {
+  const { action, line } = load();
+  const app = { status: 'absent', newest: null, note: 'Not released yet.' };
+  assert.deepEqual(plain(action(app, 'pc')), [null, 'Not released yet']);
+  assert.equal(line(app, 'pc'), 'Not released yet');
+});
+
+test('what a check found, in words', () => {
+  const { checkText, headline, demoSnapshot, demoBackend } = load();
+  const report = plain({ checked: 5, updates: [], failed: [], offline: false, list_failed: false, notes_failed: false, limited: false, limited_until: null });
+  assert.equal(checkText(report), 'Checked. No app updates.');
+  assert.equal(checkText({ ...report, updates: ['Cueform', 'VidSize'] }, '0.2.0'), 'Updates for Cueform and VidSize. Orbit 0.2.0 is out.');
+  assert.equal(checkText({ ...report, checked: 0, offline: true, failed: ['Cueform'] }), 'No internet, so nothing was checked.');
+  assert.equal(checkText({ ...report, checked: 0, failed: ['Cueform'] }), 'Nothing could be checked. Try again in a little while.');
+  assert.match(checkText({ ...report, failed: ['Ledger'] }), /^Could not check Ledger\./);
+  assert.match(checkText({ ...report, limited: true, limited_until: 1798000000 }), /^Checked\. No app updates\. GitHub's limit .* after \d\d:\d\d\.$/);
+  assert.equal(headline({ ...demoSnapshot('updates', 'pc'), checking: true })[0], 'Checking');
+});
+
+test('the demo check is running until it answers', async () => {
+  const { demoBackend } = load();
+  const backend = demoBackend('updates', 'pc'), states = [];
+  await backend.on('state', s => states.push(s.checking));
+  const report = await backend.call('check');
+  assert.deepEqual(states, [true, false]);
+  assert.equal(report.offline, false);
 });

@@ -35,6 +35,14 @@
 .orbit.pc:is([data-view=updates],[data-view=settings]) .panel{left:450px;right:auto;width:680px;padding:64px 6px 50px}
 .orbit.phone .panel{inset:0 0 72px;padding:26px 20px}.orbit.phone[data-view=app] .panel{top:min(318px,40%);padding-top:4px}
 .orbit.phone{--h1:56px;--h2:48px}
+/* Refresh: on Home it floats in the corner, on Updates it sits in the page's head */
+.screen .refresh{width:46px;height:46px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--soft)}
+.screen>.refresh{position:absolute;z-index:5;right:24px;top:24px}.screen>.refresh[hidden],.screen:not([data-view=home])>.refresh{display:none}
+.screen.phone>.refresh{right:16px;top:26px}.orbit.phone .hud h1{padding-right:52px}
+.screen .refresh[aria-disabled=true],.screen .about .act[aria-disabled=true]{cursor:default;opacity:.65}
+.screen .refresh[aria-busy=true] svg{animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.head-act{display:flex;gap:10px;align-items:center}
 /* five apps or more */
 .orbit.pc.many .w{--s:160px}.orbit.pc.many .tag b{font-size:29px}.orbit.pc.many .tag span{font-size:14px}
 .orbit.phone.many .w{--s:100px}.orbit.phone.many .tag{left:-52px;width:104px}.orbit.phone.many .tag b{font-size:21px}.orbit.phone.many .tag span{font-size:12.5px;margin-top:3px;text-wrap:balance}
