@@ -11,7 +11,9 @@ use orbit_core::catalog::{Catalog, CatalogApp, Feed, Platform};
 use orbit_core::download::{DownloadError, Downloader, Job, Policy};
 use orbit_core::feeds::{self, FeedError, Net, Source};
 use orbit_core::state::{self, Found, Store};
-use orbit_core::types::{App, Device, FeedRelease, Progress, Release, Snapshot, Status, Step};
+use orbit_core::types::{
+    App, CheckReport, Device, FeedRelease, Progress, Release, Snapshot, Status, Step,
+};
 use orbit_core::verify::{self, Proof};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
@@ -48,6 +50,10 @@ struct Data {
     unreleased: BTreeSet<String>,
     failed_at: Option<i64>,
     orbit_update: Option<String>,
+    /// A check is running.
+    checking: bool,
+    /// What the last check found.
+    report: CheckReport,
 }
 
 pub fn now() -> i64 {
@@ -133,6 +139,8 @@ impl Hub {
                 unreleased: BTreeSet::new(),
                 failed_at: None,
                 orbit_update: None,
+                checking: false,
+                report: CheckReport::default(),
             }),
             checking: Default::default(),
             system: Default::default(),
@@ -188,6 +196,7 @@ impl Hub {
                 .collect(),
             log: data.store.log.clone(),
             orbit_update: data.orbit_update.clone(),
+            checking: data.checking,
         }
     }
 
@@ -271,23 +280,25 @@ impl Hub {
     // ------------------------------------------------------------ checking
 
     /// A newer signed app list from the `feed` branch, if there is one.
-    async fn refresh_catalog(&self) {
+    /// `false` when it could not be read. None published yet is not a failure.
+    async fn refresh_catalog(&self) -> bool {
         let Some(key) = own_key(&self.handle) else {
-            return;
+            return true;
         };
         let url = self_update::catalog_url();
         let get =
             |url: String| async move { self.net.small(self_update::REPO, &url, 256 * 1024).await };
-        let (Ok(bytes), Ok(signature)) = (get(url.clone()).await, get(format!("{url}.sig")).await)
-        else {
-            return;
+        let (bytes, signature) = match (get(url.clone()).await, get(format!("{url}.sig")).await) {
+            (Ok(bytes), Ok(signature)) => (bytes, signature),
+            (Err(FeedError::Fetch(DownloadError::Status(404))), _) => return true,
+            _ => return false,
         };
         let Ok(signature) = String::from_utf8(signature) else {
-            return;
+            return false;
         };
         if verify::minisign(&bytes, &signature, &key).is_err() {
             eprintln!("The published app list has a bad signature and was not used.");
-            return;
+            return false;
         }
         let mut data = self.data();
         let old = data.catalog.serial;
@@ -300,11 +311,22 @@ impl Hub {
                 eprintln!("Orbit could not keep the new app list: {error}");
             }
         }
+        true
     }
 
-    pub async fn check(self: &Arc<Self>) {
-        let _one = self.checking.lock().await;
-        self.refresh_catalog().await;
+    /// Asks GitHub for the newest releases now. A call made while a check is
+    /// running waits for that one and gets its report.
+    pub async fn check(self: &Arc<Self>) -> CheckReport {
+        let Ok(_one) = self.checking.try_lock() else {
+            let _done = self.checking.lock().await;
+            return self.data().report.clone();
+        };
+        self.data().checking = true;
+        self.emit();
+        let mut report = CheckReport {
+            list_failed: !self.refresh_catalog().await,
+            ..CheckReport::default()
+        };
         let (catalog, seen, histories) = {
             let data = self.data();
             (
@@ -314,24 +336,46 @@ impl Hub {
             )
         };
         if let Some(platform) = Platform::current() {
-            let releases = feeds::check_all(&self.net, &catalog, platform, &seen);
+            let releases = feeds::check_all(&self.net, &catalog, platform, &seen).await;
+            // GitHub's API allows 60 calls an hour, so it is only asked about
+            // an app whose newest release is not in the kept history.
+            let newest: BTreeMap<&str, &str> = releases
+                .iter()
+                .filter_map(|(id, result)| Some((*id, result.as_ref().ok()?.version.as_str())))
+                .collect();
             let older = join_all(
                 catalog
                     .apps
                     .iter()
                     .filter(|a| a.platforms.contains_key(&platform))
+                    .filter(|a| {
+                        let cached = histories.get(&a.id);
+                        !newest
+                            .get(a.id.as_str())
+                            .is_some_and(|v| cached.is_some_and(|c| c.covers(v)))
+                    })
                     .map(|app| {
                         let cached = histories.get(&app.id);
                         async move { (app, feeds::history(&self.net, app, cached).await) }
                     }),
-            );
-            let (releases, older) = tokio::join!(releases, older);
+            )
+            .await;
 
             let mut data = self.data();
             // On an error, such as GitHub's hourly limit, the old history stays.
             for (app, history) in older {
-                if let Ok(history) = history {
-                    data.store.history.insert(app.id.clone(), history);
+                match history {
+                    Ok(history) => {
+                        data.store.history.insert(app.id.clone(), history);
+                    }
+                    Err(FeedError::Limited { reset }) => {
+                        report.limited = true;
+                        report.limited_until = report.limited_until.max(reset);
+                    }
+                    Err(error) => {
+                        report.notes_failed = true;
+                        eprintln!("{}: {error}", app.id);
+                    }
                 }
             }
             let (mut good, mut bad, mut offline) = (0, 0, 0);
@@ -352,6 +396,7 @@ impl Hub {
                     Err(error) => {
                         bad += 1;
                         offline += usize::from(is_offline(&error));
+                        report.failed.push(app.name.clone());
                         eprintln!("{id}: {error}");
                         if is_refusal(&error) {
                             data.errors.insert(id.into(), say(error));
@@ -364,14 +409,26 @@ impl Hub {
             }
             data.online = good > 0 || bad == 0 || offline < bad;
             data.failed_at = (bad > 0).then(now);
+            report.checked = good;
+            report.offline = !data.online;
             self.save(&data);
         }
-        let orbit_update = self_update::check(self).await;
-        self.data().orbit_update = orbit_update;
+        // Offline, an update of Orbit that was seen before is still out.
+        if !report.offline {
+            let orbit_update = self_update::check(self).await;
+            self.data().orbit_update = orbit_update;
+        }
         self.scan().await;
+        {
+            let mut data = self.data();
+            report.updates = Self::updates(&data).into_iter().map(|a| a.name).collect();
+            data.report = report.clone();
+            data.checking = false;
+        }
         self.emit();
         self.update_on_its_own();
         self.notify();
+        report
     }
 
     /// Whether the daily check should run now.

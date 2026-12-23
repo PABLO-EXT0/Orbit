@@ -41,10 +41,13 @@ function fraction(p) {
   return { verify: .92, install: .96, confirm: .98 }[p?.step] ?? 0;
 }
 
+/* A note such as "Not released yet.", as a label */
+const noteText = app => app.note?.replace(/\.$/, '') || null;
+
 function line(app, device, progress) { // one short sentence on where an app stands
   return {
     none: OTHER[device],
-    absent: app.newest == null ? 'Not installed' : 'Not installed, ' + mb(app.size),
+    absent: app.newest == null ? noteText(app) ?? 'Not installed' : 'Not installed, ' + mb(app.size),
     update: `${app.newest ?? 'An update'} is ready`,
     ok: app.installed ?? 'Installed',
     busy: stepText(progress),
@@ -53,13 +56,30 @@ function line(app, device, progress) { // one short sentence on where an app sta
   }[app.status] ?? '';
 }
 
+const listText = names => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
+
+/* What a check found, from the report that check() returns */
+function checkText(r, orbitUpdate) {
+  if (r.offline) return 'No internet, so nothing was checked.';
+  const limit = r.limited && `GitHub's limit of 60 requests an hour is reached, so older release notes were not refreshed. ${r.limited_until ? `Try again after ${clock(new Date(r.limited_until * 1000))}.` : 'Try again later.'}`;
+  if (!r.checked && r.failed.length) return ['Nothing could be checked. Try again in a little while.', limit].filter(Boolean).join(' ');
+  return [
+    r.updates.length ? `Updates for ${listText(r.updates)}.` : r.failed.length ? null : 'Checked. No app updates.',
+    orbitUpdate && `Orbit ${orbitUpdate} is out.`,
+    r.failed.length && `Could not check ${listText(r.failed)}. Try again in a little while.`,
+    r.list_failed && 'The app list could not be refreshed.',
+    limit || (r.notes_failed && 'Some release notes could not be read.'),
+  ].filter(Boolean).join(' ');
+}
+
 function headline(snap, progress = {}, now = Date.now()) {
   const w = wants(snap), count = s => snap.apps.filter(a => a.status === s).length, busy = count('busy'), failed = count('fail');
   if (busy) return ['Working on ' + (busy === 1 ? 'one app' : busy + ' apps'), 'You can keep using the others.'];
+  if (snap.checking) return ['Checking', 'Asking GitHub for the newest versions.'];
   if (!snap.online) return ['No internet', 'Your installed apps still open. ' + checkedText(snap.checked_at, now)];
   if (w.length) {
-    const n = ['', 'One', 'Two', 'Three', 'Four', 'Five'][w.length] ?? w.length;
-    return [`${n} update${w.length > 1 ? 's' : ''}`, `${w.map(a => a.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}. ${totalText(w).replace(/^./, c => c.toUpperCase())} to download.`];
+    const n = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][w.length] ?? w.length;
+    return [`${n} update${w.length > 1 ? 's' : ''}`, `${listText(w.map(a => a.name))}. ${totalText(w).replace(/^./, c => c.toUpperCase())} to download.`];
   }
   if (failed) return [failed === 1 ? 'One app failed' : failed + ' apps failed', 'Open it to see what to do.'];
   if (snap.checked_at == null) return ['Not checked yet', 'Orbit has not read the app list.'];
@@ -71,7 +91,7 @@ function headline(snap, progress = {}, now = Date.now()) {
 function action(app, device) {
   return {
     none: [null, OTHER[device]],
-    absent: app.newest == null ? [null, 'Not checked yet'] : ['install', 'Install'],
+    absent: app.newest == null ? [null, noteText(app) ?? 'Not checked yet'] : ['install', 'Install'],
     update: ['install', 'Update'],
     unknown: ['install', 'Update'],
     ok: ['open', 'Open'],

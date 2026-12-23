@@ -34,6 +34,12 @@ pub enum FeedError {
     Network(#[from] reqwest::Error),
     #[error("GitHub answered {0}")]
     Status(u16),
+    /// The API's limit for people who are not signed in: 60 requests an hour.
+    #[error("GitHub's limit of 60 requests an hour is reached")]
+    Limited {
+        /// Unix seconds when it starts again, if GitHub said.
+        reset: Option<i64>,
+    },
     #[error("the release information cannot be read: {0}")]
     Format(String),
     #[error("the proof that the release is genuine is bad or missing: {0}")]
@@ -420,7 +426,17 @@ impl Source for Net {
         match response.status() {
             StatusCode::NOT_MODIFIED if etag.is_some() => return Ok(None),
             StatusCode::OK => {}
-            status => return Err(FeedError::Status(status.as_u16())),
+            status => {
+                let header = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
+                let spent = header("x-ratelimit-remaining") == Some("0");
+                return Err(match status {
+                    StatusCode::FORBIDDEN if spent => FeedError::Limited {
+                        reset: header("x-ratelimit-reset").and_then(|t| t.parse().ok()),
+                    },
+                    StatusCode::TOO_MANY_REQUESTS => FeedError::Limited { reset: None },
+                    _ => FeedError::Status(status.as_u16()),
+                });
+            }
         }
         let etag = response
             .headers()
@@ -527,8 +543,9 @@ pub async fn check_all<'a>(
 
 // ---------------------------------------------------------------- history
 
-/// The older releases of an app. Keep it between starts: with its ETag an
-/// unchanged answer does not count against GitHub's 60 calls an hour.
+/// The older releases of an app. Keep it between starts: its ETag spares the
+/// download of an unchanged answer, which still counts against GitHub's 60 calls
+/// an hour, as Orbit does not sign in.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct History {
     pub etag: Option<String>,
@@ -538,6 +555,15 @@ pub struct History {
     /// AppImage carries no version, so this is how an installed one is recognised.
     #[serde(default)]
     pub digests: BTreeMap<String, String>,
+}
+
+impl History {
+    /// Whether this already has `version`'s notes and file digests, so that
+    /// GitHub need not be asked again.
+    pub fn covers(&self, version: &str) -> bool {
+        self.releases.iter().any(|r| r.version == version)
+            && self.digests.values().any(|v| v == version)
+    }
 }
 
 #[derive(Deserialize)]

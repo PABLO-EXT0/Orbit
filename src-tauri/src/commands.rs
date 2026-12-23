@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use orbit_core::types::{Release, Snapshot};
+use orbit_core::types::{CheckReport, Release, Snapshot};
 use tauri::State;
 
 use crate::jobs::Hub;
@@ -18,9 +18,9 @@ pub async fn snapshot(hub: Orbit<'_>) -> std::result::Result<Snapshot, String> {
 }
 
 #[tauri::command]
-pub async fn check(hub: Orbit<'_>) -> Result {
-    hub.check().await;
-    Ok(())
+pub async fn check(hub: Orbit<'_>) -> std::result::Result<CheckReport, String> {
+    hub.ready().await;
+    Ok(hub.check().await)
 }
 
 #[tauri::command]
