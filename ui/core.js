@@ -195,14 +195,16 @@ class Screen {
   isChecking() { return this.checking || !!this.snap?.checking; }
   /* The button, and the state of the last check as a sentence */
   async check() {
-    if (this.isChecking()) return;
+    if (this.isChecking() || Home.asking()) return;
     this.checking = true; this.sync();
-    let text;
+    let text, report = null;
     try {
-      const report = await this.backend.call('check');
+      report = await this.backend.call('check');
       text = checkText(report, this.snap.orbit_update);
     } catch (e) { text = typeof e === 'string' ? e : 'The check did not work. Nothing was changed.'; }
-    this.checking = false; this.sync(); this.say(text);
+    Home.answer(report); this.checking = false; this.sync();
+    await Home.settled(); // say it once the last world has its answer
+    this.say(text);
   }
   find(id) { return this.snap.apps.find(a => a.id === id); }
   sync() {
@@ -214,7 +216,8 @@ class Screen {
     const checking = this.isChecking(), snap = { ...this.snap, checking };
     el.toggleAttribute('data-checking', checking);
     const [title, text] = headline(snap, this.progress), n = wants(this.snap).length;
-    this.hud.replaceChildren(h('h1', null, title), h('p', null, text), allButton(this) ?? '');
+    const asking = Home.asking(); // the living worlds are still being handed their answers
+    this.hud.replaceChildren(...(asking ? [h('h1', null, 'Checking'), h('p', { role: 'status' }, asking)] : [h('h1', null, title), h('p', null, text), allButton(this) ?? '']));
     for (const b of this.nav.children) {
       b.setAttribute('aria-current', !app && b.dataset.tab === tab ? 'page' : 'false');
       if (b.dataset.tab === 'updates') b.querySelector('.badge').textContent = n || '';
@@ -224,8 +227,8 @@ class Screen {
     this.panel.replaceChildren(...page.filter(Boolean));
     this.panel.scrollTop = keep; this.key = key; this.panel.inert = view === 'home'; this.hud.inert = view !== 'home';
     this.refresh.inert = view !== 'home' || !this.sheet.hidden;
-    for (const b of el.querySelectorAll('.refresh')) setChecking(b, checking);
     Home.sync(this); this.tick();
+    for (const b of el.querySelectorAll('.refresh, .moon')) setChecking(b, checking);
     if (focused) {
       const all = [...inside.querySelectorAll('button:not(:disabled), input')];
       // the same control, or else whatever the same app offers now
@@ -275,7 +278,7 @@ class Screen {
     const id = v.id, app = id && this.find(id), was = this.app;
     if (k === 'tab') { this.tab = v.tab; this.app = null; this.sync(); }
     else if (k === 'app') {
-      this.app = was === id ? null : id; this.pick = 0; this.sync();
+      this.app = was === id ? null : id; this.pick = 0; this.sync(); Home.kick(id);
       if (this.app) { this.panel.focus({ preventScroll: true }); this.history_of(id); }
     }
     else if (k === 'back') {

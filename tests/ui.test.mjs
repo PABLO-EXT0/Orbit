@@ -2,11 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
+import { spawnSync } from 'node:child_process';
 
 const ui = new URL('../ui/', import.meta.url);
 const read = name => readFileSync(new URL(name, ui), 'utf8');
 const html = read('index.html');
-const scripts = [...html.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m => m[1]);
+const tags = [...html.matchAll(/<script([^>]*)src="([^"]+)"/g)];
+const scripts = tags.filter(m => !m[1].includes('module')).map(m => m[2]);
+const modules = readdirSync(new URL('scene/', ui)).map(f => 'scene/' + f);
 const load = () => {
   const ctx = vm.createContext({ structuredClone, setTimeout, setInterval, clearInterval });
   vm.runInContext(read('model.js') + read('demo.js') +
@@ -17,7 +20,7 @@ const plain = value => JSON.parse(JSON.stringify(value)); // out of the vm's rea
 const STATUSES = ['none', 'absent', 'update', 'ok', 'busy', 'fail', 'unknown'];
 
 test('index.html has no inline script, so the strict CSP holds', () => {
-  assert.equal(html.match(/<script\b/g).length, scripts.length);
+  assert.equal(html.match(/<script\b/g).length, tags.length);
   assert.doesNotMatch(html, /<style\b|\son[a-z]+=/);
 });
 
@@ -28,7 +31,17 @@ test('every script parses and no two declare the same name', () => {
 });
 
 test('no script turns text into HTML', () => {
-  for (const s of scripts) assert.doesNotMatch(read(s), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/, s);
+  for (const s of [...scripts, ...modules]) assert.doesNotMatch(read(s), /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/, s);
+});
+
+test('the 3D scene is made of modules that parse and load nothing from outside', () => {
+  for (const file of modules) {
+    const check = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: read(file) });
+    assert.equal(check.status, 0, file + check.stderr);
+    for (const [, from] of read(file).matchAll(/^import .* from '([^']+)'/gm)) assert.ok(existsSync(new URL(from, new URL(file, ui))), from);
+    assert.doesNotMatch(read(file), /https?:\/\/(?!www\.w3\.org)[\w.-]+\//, file);
+  }
+  assert.match(read('vendor/three-LICENSE.txt'), /MIT License/);
 });
 
 test('commands carry only app ids and setting names', () => {
