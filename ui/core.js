@@ -1,180 +1,264 @@
-/* The state, the actions and the plain pages (app info, Updates, Settings). orbit.js draws the Home scene.
-   DESIGNS.orbit = { mount(screen), sync(screen), tick(screen) }: build once, after a change, on every download step. */
-const DESIGNS = {}, SCREENS = [];
+/* Elements, the plain pages (app, Updates, Settings) and the screen that holds them. orbit.js draws the Home scene.
+   Names, versions, notes and errors come from feeds, so everything is built as elements and text. Never as HTML. */
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
-const mb = n => (n < 10 ? n.toFixed(1) : Math.round(n)) + ' MB';
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const DEV = { pc: 'this PC', phone: 'this phone' }, OTHER = { pc: 'On your phone', phone: 'On your PC' };
+const SVG = new Set(['svg', 'path', 'circle', 'ellipse']);
+function h(tag, props, ...children) {
+  const e = SVG.has(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v == null || v === false) continue;
+    if (k === 'style') for (const [n, x] of Object.entries(v)) e.style.setProperty(n, x);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...children.flat().filter(c => c != null && c !== false && c !== ''));
+  return e;
+}
 
-const State = { online: true, have: {}, job: {}, log: {}, set: {}, start: 'updates' };
-function reset(start) {
-  for (const d of ['pc', 'phone']) for (const id in State.job[d] || {}) clearInterval(State.job[d][id].t);
-  State.start = start; State.online = start !== 'offline';
-  State.have = structuredClone(STARTS[start === 'offline' ? 'updates' : start]);
-  State.job = { pc: {}, phone: {} };
-  State.log = { pc: start === 'first' ? [] : [['grabbit', '1.6.9', 'Yesterday']], phone: start === 'first' ? [] : [['cueform', '0.1.87', 'Yesterday']] };
-  State.set = { pc: { check: 1, ask: 1, notify: 1, auto: 0, keep: 0 }, phone: { check: 1, ask: 1, notify: 1, auto: 0, wifi: 1 } };
-}
-reset('updates');
+/* Artwork and words that come with Orbit. A newer catalog can name apps that are not here. */
+const ART = {
+  vortexmc: { what: 'Minecraft launcher', runs: 'Windows and Linux', icon: 'png', shots: ['pc'] },
+  ledger: { what: 'Alarms, routine, money, timers', runs: 'Android', icon: 'svg', shots: [] },
+  cueform: { what: 'Music player with plugins', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
+  grabbit: { what: 'Video and playlist downloader', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
+  vidsize: { what: 'Video compressor', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
+};
+const art = id => Object.hasOwn(ART, id) ? ART[id] : null;
+const planet = (app, size) => h('span', { class: 'planet art', style: { '--c': cleanColor(app.color), ...(size && { width: size + 'px', height: size + 'px' }) } });
+const icon = (app, n = 44) => art(app.id) ? h('img', { class: 'icon', src: `img/icon-${app.id}.${art(app.id).icon}`, width: n, height: n, alt: '' }) : planet(app, n);
 
-const newest = id => byId[id].rel[0][0];
-const have = (d, id) => { const i = State.have[d][id]; return i == null ? null : byId[id].rel[i][0]; };
-/* none: not made for this device. absent, update, ok: as they say. busy: downloading or installing. fail: last try failed */
-function status(d, id) {
-  if (!byId[id][d]) return 'none';
-  const j = State.job[d][id]; if (j) return j.fail ? 'fail' : 'busy';
-  const i = State.have[d][id]; return i == null ? 'absent' : i > 0 ? 'update' : 'ok';
-}
-const wants = d => APPS.filter(a => a[d] && (State.have[d][a.id] ?? 0) > 0);
-const total = (d, list) => list.reduce((n, a) => n + a[d].size, 0);
-const progress = (d, id) => State.job[d][id]?.p ?? 0;
-
-function line(d, id) { // one short sentence on where an app stands
-  const s = status(d, id), a = byId[id], j = State.job[d][id];
-  return { none: OTHER[d], absent: 'Not installed, ' + mb(a[d]?.size ?? 0), update: `${newest(id)} is ready`, ok: have(d, id), busy: j?.step, fail: 'Failed' }[s];
-}
-function headline(d) {
-  const w = wants(d), jobs = Object.values(State.job[d]).filter(j => !j.fail).length, none = Object.values(State.have[d]).every(v => v == null);
-  if (jobs) return ['Working on ' + (jobs === 1 ? 'one app' : jobs + ' apps'), 'You can keep using the others.'];
-  if (!State.online) return ['No internet', 'Your installed apps still open. Last checked at 10:58.'];
-  if (none) return ['Nothing here yet', 'Pick the first app to install.'];
-  if (w.length) return [w.length === 1 ? 'One update' : ['', '', 'Two', 'Three', 'Four', 'Five'][w.length] + ' updates', `${w.map(a => a.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}. ${mb(total(d, w))} to download.`];
-  return ['All up to date', 'Checked just now.'];
-}
+const G = { // small line icons
+  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', updates: 'M12 4v11m-5-5 5 5 5-5M5 20h14', settings: 'M4 7h9m5 0h2M4 17h3m5 0h8M15.5 4.5v5M9.500 14.500v5', back: 'M14 5l-7 7 7 7M8 12h12', bin: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13' };
+const stroke = (d, size, width = 2) => h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, h('path', { d }));
 
 /* ---------- buttons ---------- */
-function act(d, id, cls = '') {
-  const s = status(d, id), a = byId[id], b = (k, t, x = '') => `<button class="act ${s} ${cls}" data-do="${k}" data-id="${id}" ${x}>${t}</button>`;
-  if (s === 'none') return `<span class="act none ${cls}">${OTHER[d]}</span>`;
-  if (s === 'busy') return b('cancel', `<i class="fill" data-p="${id}"></i><span data-pt="${id}">${State.job[d][id].step}</span>`, `aria-label="Cancel ${a.name}"`);
-  if (s === 'fail') return b('install', 'Try again');
-  if (s === 'ok') return b('open', 'Open');
-  return b('install', s === 'update' ? 'Update' : 'Install');
+function act(s, app, cls = '') {
+  const [command, label] = action(app, s.snap.device), c = `act ${app.status} ${cls}`;
+  if (app.status === 'none') return h('span', { class: c }, label);
+  if (app.status === 'busy') return h('button', { class: c, 'data-do': 'cancel', 'data-id': app.id, 'aria-label': 'Cancel ' + app.name },
+    h('i', { class: 'fill', 'data-p': app.id }), h('span', { 'data-pt': app.id }, stepText(s.progress[app.id])));
+  return h('button', { class: c, 'data-do': command, 'data-id': app.id, disabled: !command }, label);
 }
-const allBtn = (d, cls = '') => wants(d).filter(a => status(d, a.id) === 'update').length > (cls.includes('one') ? 0 : 0) && State.online ? `<button class="act all ${cls}" data-do="all">Update ${wants(d).length > 1 ? 'all' : 'now'}</button>` : '';
-const icon = (id, n = 44) => `<img class="icon" src="${ICON[id]}" width="${n}" height="${n}" alt="">`;
-const G = { // small line icons
-  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', updates: 'M12 4v11m-5-5 5 5 5-5M5 20h14', settings: 'M4 7h9m5 0h2M4 17h3m5 0h8M15.5 4.5v5M9.500 14.500v5', back: 'M14 5l-7 7 7 7M8 12h12', x: 'M6 6l12 12M18 6 6 18', ok: 'M5 12.500l4.500 4.500L19 7.500', folder: 'M3 6h6l2 2h10v11H3z', bin: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13' };
-const g = (k, n = 22) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${G[k]}"/></svg>`;
+function allButton(s, cls = '') {
+  const n = s.snap.apps.filter(hasUpdate).length;
+  return n && s.snap.online ? h('button', { class: 'act all ' + cls, 'data-do': 'all' }, n > 1 ? 'Update all' : 'Update now') : null;
+}
 
 /* ---------- pages ---------- */
-function shot(d, id) {
-  const land = d === 'pc';
-  if (id === 'ledger') return `<div class="shot led">${dots('06:30')}</div>`;
-  if (!byId[id][d]) d = d === 'pc' ? 'phone' : 'pc';
-  return `<img class="shot ${d === 'pc' ? 'wide' : 'tall'}" src="img/shot-${id}-${d}.webp" alt="${byId[id].name} on ${land ? 'a computer' : 'a phone'}" loading="lazy">`;
+function shot(app, device) {
+  if (app.id === 'ledger') return h('div', { class: 'shot led' }, dots('06:30'));
+  const shots = art(app.id)?.shots;
+  if (!shots?.length) return null;
+  const d = shots.includes(device) ? device : shots[0];
+  return h('img', { class: 'shot ' + (d === 'pc' ? 'wide' : 'tall'), src: `img/shot-${app.id}-${d}.webp`, alt: `${app.name} on ${d === 'pc' ? 'a computer' : 'a phone'}`, loading: 'lazy' });
 }
 /* Ledger 2.0 draws numbers with dots, so its picture here is drawn the same way */
-const FONT = { '0r': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'], '3r': ['11110', '00001', '00001', '01110', '00001', '00001', '11110'], '6r': ['01110', '10000', '10000', '11110', '10001', '10001', '01110'], ':r': ['0', '0', '1', '0', '1', '0', '0'] };
+const FONT = { 0: ['01110', '10001', '10011', '10101', '11001', '10001', '01110'], 3: ['11110', '00001', '00001', '01110', '00001', '00001', '11110'], 6: ['01110', '10000', '10000', '11110', '10001', '10001', '01110'], ':': ['0', '0', '1', '0', '1', '0', '0'] };
 function dots(text) {
-  let x = 3, out = '', lit = new Set();
-  for (const c of text) { const m = FONT[c + 'r']; m.forEach((r, y) => [...r].forEach((v, i) => v === '1' && lit.add((x + i) + ',' + (y + 3)))); x += m[0].length + 1; }
-  const W = x + 2, H = 13;
-  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const on = lit.has(i + ',' + y); out += `<circle cx="${i * 10 + 5}" cy="${y * 10 + 5}" r="${on ? 4 : 2}" fill="${on ? '#ff7a3d' : ['#2b2b31', '#3a1f2b', '#1c2f27', '#1d2a3b'][(i * 7 + y * 3) % 11 % 4]}"/>`; }
-  return `<svg viewBox="0 0 ${W * 10} ${H * 10}" role="img" aria-label="Ledger showing 06:30 in small lights">${out}</svg>`;
+  let x = 3; const lit = new Set();
+  for (const c of text) { const m = FONT[c]; m.forEach((r, y) => [...r].forEach((v, i) => v === '1' && lit.add((x + i) + ',' + (y + 3)))); x += m[0].length + 1; }
+  const W = x + 2, H = 13, out = [];
+  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const on = lit.has(i + ',' + y); out.push(h('circle', { cx: i * 10 + 5, cy: y * 10 + 5, r: on ? 4 : 2, fill: on ? '#ff7a3d' : ['#2b2b31', '#3a1f2b', '#1c2f27', '#1d2a3b'][(i * 7 + y * 3) % 11 % 4] })); }
+  return h('svg', { viewBox: `0 0 ${W * 10} ${H * 10}`, role: 'img', 'aria-label': `Ledger showing ${text} in small lights` }, out);
 }
-const list = items => `<ul class="notes">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
-function appPage(s) {
-  const d = s.dev, id = s.app, a = byId[id], st = status(d, id), h = have(d, id), k = s.pick ?? 0, r = a.rel[k], j = State.job[d][id];
-  return `<div class="app-head">${icon(id, 56)}<div><h2>${a.name}</h2><p>${a.what}</p></div></div>
-  <div class="app-act">${act(d, id, 'big')}${st === 'update' ? `<button class="act soft" data-do="open" data-id="${id}">Open</button>` : ''}${h && st !== 'busy' ? `<button class="round" data-do="remove" data-id="${id}" aria-label="Remove ${a.name}">${g('bin')}</button>` : ''}</div>
-  ${st === 'fail' ? `<p class="fail" role="status">${j.fail}</p>` : ''}
-  <dl class="facts">${st === 'none' ? '' : `<div><dt>On ${DEV[d]}</dt><dd>${h ?? 'Not installed'}</dd></div>`}<div><dt>Newest</dt><dd>${newest(id)}</dd></div>${a[d] ? `<div><dt>Download</dt><dd>${mb(a[d].size)}</dd></div>` : ''}<div><dt>Made for</dt><dd>${a.runs}</dd></div></dl>
-  <section class="new"><h3>${k ? 'In' : 'New in'} ${r[0]} <small>${r[1]}</small></h3>${list(r[2])}</section>
-  <div class="vers" role="group" aria-label="Earlier versions">${a.rel.map((v, i) => `<button data-do="pick" data-k="${i}" aria-pressed="${i === k}">${v[0]}</button>`).join('')}</div>
-  ${shot(d, id)}`;
-}
-function updatesPage(s) {
-  const d = s.dev, w = wants(d), busy = APPS.filter(a => ['busy', 'fail'].includes(status(d, a.id)) && !w.includes(a)), rows = [...w, ...busy], [h, p] = headline(d);
-  return `<header class="page-head"><div><h2>${h}</h2><p>${p}</p></div>${allBtn(d, 'big')}</header>
-  <div class="rows">${rows.map(a => `<article class="row" style="--c:${a.color}">${icon(a.id, 52)}<div class="row-t"><h3><button data-do="app" data-id="${a.id}">${a.name}</button></h3><p>${have(d, a.id) ? have(d, a.id) + ' to ' : ''}${newest(a.id)}, ${mb(a[d].size)}</p>${State.job[d][a.id]?.fail ? `<p class="fail">${State.job[d][a.id].fail}</p>` : ''}</div>${act(d, a.id)}${list(a.rel[0][2].slice(0, 3))}</article>`).join('') || `<p class="empty">${State.online ? 'New versions show up here with what changed and how big they are.' : 'Connect to the internet to check for new versions.'}</p>`}</div>
-  ${State.log[d].length ? `<h3 class="sub">Installed lately</h3><ul class="log">${State.log[d].map(([id, v, t]) => `<li>${icon(id, 28)}<b>${byId[id].name}</b><span>${v}</span><time>${t}</time></li>`).join('')}</ul>` : ''}`;
-}
-function settingsPage(s) {
-  const d = s.dev, v = State.set[d], row = (k, t, p) => `<label class="set"><span><b>${t}</b><small>${p}</small></span><input type="checkbox" role="switch" data-set="${k}" ${v[k] ? 'checked' : ''}></label>`;
-  return `<header class="page-head"><div><h2>Settings</h2><p>For ${DEV[d]} only.</p></div></header>
-  <div class="sets">${row('check', 'Look for updates every day', 'A check only downloads a few small text files.')}${row('ask', 'Ask before big downloads', 'Anything over 100 MB waits for a yes.')}
-  ${d === 'phone' ? row('wifi', 'Download on Wi-Fi only', 'Mobile data is never used for apps.') : row('keep', 'Keep the previous version', 'Go back in one click if a new one misbehaves.')}
-  ${row('auto', 'Update on its own', d === 'phone' ? 'Android may still ask you to confirm.' : 'Only while the app is closed.')}${row('notify', 'Tell me when an update is out', 'One notification, not one per app.')}</div>
-  <div class="about"><span><b>Orbit ${ORBIT_VERSION}</b><small>${State.online ? 'Up to date. Orbit updates itself the same way.' : 'Not checked, there is no internet.'}</small></span><button class="act soft" data-do="check">Check now</button></div>`;
+const notes = items => h('ul', { class: 'notes' }, items.map(t => h('li', null, t)));
+const fail = app => app.status === 'fail' ? h('p', { class: 'fail', role: 'status' }, app.error || 'That did not work. Try again.') : null;
+const fact = (name, value) => h('div', null, h('dt', null, name), h('dd', null, value));
+
+function appPage(s, app) {
+  const { device, settings } = s.snap, a = art(app.id), here = isInstalled(app) && app.status !== 'busy';
+  const releases = app.releases.length ? app.releases : s.history[app.id] ?? [];
+  const k = Math.max(0, Math.min(s.pick, releases.length - 1)), r = releases[k];
+  const soft = (command, label) => h('button', { class: 'act soft', 'data-do': command, 'data-id': app.id }, label);
+  return [
+    h('div', { class: 'app-head' }, icon(app, 56), h('div', null, h('h2', null, app.name), a && h('p', null, a.what))),
+    h('div', { class: 'app-act' }, act(s, app, 'big'),
+      here && app.status !== 'ok' && soft('open', 'Open'),
+      here && device === 'pc' && settings.keep && soft('rollback', 'Go back'),
+      here && h('button', { class: 'round', 'data-do': 'remove', 'data-id': app.id, 'aria-label': 'Remove ' + app.name }, stroke(G.bin, 22))),
+    fail(app),
+    h('dl', { class: 'facts' },
+      app.status !== 'none' && fact('On ' + DEV[device], app.installed ?? (isInstalled(app) ? 'Version not recognised' : 'Not installed')),
+      fact('Newest', app.newest ?? 'Not checked yet'),
+      app.status !== 'none' && app.newest != null && fact('Download', mb(app.size)),
+      a && fact('Made for', a.runs)),
+    r ? h('section', { class: 'new' }, h('h3', null, `${k ? 'In' : 'New in'} ${r.version} `, h('small', null, dayText(r.date))), notes(r.notes)) : h('p', null, 'No release notes yet.'),
+    releases.length > 1 && h('div', { class: 'vers', role: 'group', 'aria-label': 'Earlier versions' },
+      releases.map((v, i) => h('button', { 'data-do': 'pick', 'data-k': i, 'aria-pressed': String(i === k) }, v.version))),
+    shot(app, device),
+  ];
 }
 
-/* ---------- a device screen ---------- */
+function updatesPage(s) {
+  const { apps, log, online } = s.snap, rows = [...wants(s.snap), ...apps.filter(a => a.status === 'busy' || a.status === 'fail')];
+  const [title, text] = headline(s.snap, s.progress);
+  return [
+    h('header', { class: 'page-head' }, h('div', null, h('h2', null, title), h('p', null, text)), allButton(s, 'big')),
+    h('div', { class: 'rows' }, rows.length ? rows.map(a => h('article', { class: 'row' }, icon(a, 52),
+      h('div', { class: 'row-t' },
+        h('h3', null, h('button', { 'data-do': 'app', 'data-id': a.id }, a.name)),
+        h('p', null, `${a.installed ? a.installed + ' to ' : ''}${a.newest ?? 'newest'}, ${mb(a.size)}`),
+        fail(a)),
+      act(s, a), notes(a.releases[0]?.notes.slice(0, 3) ?? [])))
+      : h('p', { class: 'empty' }, online ? 'New versions show up here with what changed and how big they are.' : 'Connect to the internet to check for new versions.')),
+    log.length > 0 && h('h3', { class: 'sub' }, 'Installed lately'),
+    log.length > 0 && h('ul', { class: 'log' }, log.map(e => {
+      const app = apps.find(a => a.id === e.id);
+      return h('li', null, app && icon(app, 28), h('b', null, app?.name ?? e.id), h('span', null, e.version), h('time', null, whenText(e.at)));
+    })),
+  ];
+}
+
+function settingsPage(s) {
+  const { device, settings, online, orbit_version, checked_at } = s.snap;
+  const row = (key, title, text) => h('label', { class: 'set' }, h('span', null, h('b', null, title), h('small', null, text)),
+    h('input', { type: 'checkbox', role: 'switch', 'data-set': key, checked: settings[key] }));
+  return [
+    h('header', { class: 'page-head' }, h('div', null, h('h2', null, 'Settings'), h('p', null, `For ${DEV[device]} only.`))),
+    h('div', { class: 'sets' },
+      row('check', 'Look for updates every day', 'A check only downloads a few small text files.'),
+      row('ask', 'Ask before big downloads', 'Anything over 100 MB waits for a yes.'),
+      device === 'phone' ? row('wifi', 'Download on Wi-Fi only', 'Mobile data is never used for apps.') : row('keep', 'Keep the previous version', 'Go back in one click if a new one misbehaves.'),
+      row('auto', 'Update on its own', device === 'phone' ? 'Android may still ask you to confirm.' : 'Only while the app is closed.'),
+      row('notify', 'Tell me when an update is out', 'One notification, not one per app.')),
+    h('div', { class: 'about' }, h('span', null, h('b', null, 'Orbit ' + orbit_version),
+      h('small', null, online ? checkedText(checked_at) : 'No internet. ' + checkedText(checked_at))),
+      h('button', { class: 'act soft', 'data-do': 'check' }, 'Check now')),
+  ];
+}
+
+/* ---------- the screen ---------- */
+/* Which control has the focus, so it keeps it when the page is rebuilt */
+const focusKey = e => e?.dataset && [e.dataset.do ?? '', e.dataset.id ?? '', e.dataset.k ?? '', e.dataset.tab ?? '', e.dataset.set ?? ''].join('|');
+
 class Screen {
-  constructor(el, dev, design) {
-    Object.assign(this, { el, dev, design, tab: 'home', app: null, pick: 0 }); SCREENS.push(this);
-    el.className = `screen ${dev} ${design}`;
-    el.innerHTML = `<div class="scene"></div><div class="hud"></div><main class="panel" tabindex="-1"></main>
-      <nav aria-label="Orbit">${['home', 'updates', 'settings'].map(t => `<button data-do="tab" data-tab="${t}">${g(t)}<span>${t[0].toUpperCase() + t.slice(1)}</span><i class="badge"></i></button>`).join('')}</nav>
-      <button class="back" data-do="back" aria-label="Back">${g('back')}</button>
-      <div class="sheet" hidden></div><div class="toast" role="status"></div>`;
-    for (const k of ['scene', 'hud', 'panel', 'sheet', 'toast']) this[k] = el.querySelector('.' + k);
-    el.onclick = e => { const b = e.target.closest('[data-do]'); if (b && !this.dragged) this.do(b.dataset.do, b.dataset, b); this.dragged = false; };
-    el.onkeydown = e => { if (e.key === 'Escape') this.sheet.hidden ? this.do('back', {}) : this.do('no', {}); if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('g[data-do]')) { e.preventDefault(); this.do(e.target.dataset.do, e.target.dataset); } };
-    el.onchange = e => { const k = e.target.dataset.set; if (k) State.set[dev][k] = +e.target.checked; };
-    DESIGNS[design].mount(this); this.sync();
+  constructor(el, backend) {
+    Object.assign(this, { el, backend, snap: null, progress: {}, history: {}, tab: 'home', app: null, pick: 0, layout: 'pc' });
+    el.className = 'screen pc orbit fill'; el.dataset.view = 'home';
+    el.append(
+      this.scene = h('div', { class: 'scene' }),
+      this.hud = h('div', { class: 'hud' }),
+      this.panel = h('main', { class: 'panel', tabindex: -1 }),
+      this.nav = h('nav', { 'aria-label': 'Orbit' }, ['home', 'updates', 'settings'].map(t =>
+        h('button', { 'data-do': 'tab', 'data-tab': t }, stroke(G[t], 22), h('span', null, t[0].toUpperCase() + t.slice(1)), h('i', { class: 'badge' })))),
+      this.back = h('button', { class: 'back', 'data-do': 'back', 'aria-label': 'Back' }, stroke(G.back, 22)),
+      this.sheet = h('div', { class: 'sheet', hidden: true }),
+      this.toast = h('div', { class: 'toast', role: 'status' }));
+    el.onclick = e => { const b = e.target.closest('[data-do]'); if (b && !this.dragged) this.do(b.dataset.do, b.dataset); this.dragged = false; };
+    el.onchange = e => { const key = e.target.dataset.set; if (key) this.send('set_setting', { key, value: e.target.checked }).then(ok => ok || this.sync()); };
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !this.snap) return;
+      if (!this.sheet.hidden) this.close(); else if (this.app || this.tab !== 'home') this.do('back', {});
+    });
   }
+  async start() {
+    let live = false;
+    await this.backend.on('state', snap => { live = true; this.update(snap); });
+    await this.backend.on('progress', p => { this.progress[p.id] = p; if (this.snap) this.tick(); });
+    await this.load(() => live);
+  }
+  async load(overtaken = () => false) {
+    try { const snap = await this.backend.call('snapshot'); if (!overtaken()) this.update(snap); }
+    catch {
+      this.hud.replaceChildren(h('h1', null, 'Orbit could not start'), h('p', null, 'The app list could not be read.'), h('button', { class: 'act', 'data-do': 'retry' }, 'Try again'));
+      this.nav.hidden = true;
+    }
+  }
+  update(snap) {
+    this.snap = snap; this.nav.hidden = false;
+    for (const id in this.progress) if (!snap.apps.some(a => a.id === id && a.status === 'busy')) delete this.progress[id];
+    if (this.app && !this.find(this.app)) this.app = null;
+    this.sync();
+  }
+  setLayout(layout) {
+    this.layout = layout;
+    this.el.classList.toggle('pc', layout === 'pc'); this.el.classList.toggle('phone', layout === 'phone');
+    if (this.snap) { Home.turn(this); this.sync(); }
+  }
+  find(id) { return this.snap.apps.find(a => a.id === id); }
   sync() {
-    const { el, dev, tab, app } = this, view = app ? 'app' : tab;
+    if (!this.snap) return;
+    const { el, tab, app } = this, view = app ? 'app' : tab, active = document.activeElement;
+    const inside = [this.hud, this.panel].find(c => c.contains(active)), focused = inside && focusKey(active), id = active?.dataset?.id;
     el.dataset.view = view; el.dataset.app = app || '';
-    const [h, p] = headline(dev), n = wants(dev).length;
-    this.hud.innerHTML = `<h1>${h}</h1><p>${p}</p>${allBtn(dev)}`;
-    el.querySelectorAll('nav button').forEach(b => { b.setAttribute('aria-current', !app && b.dataset.tab === tab ? 'page' : 'false'); if (b.dataset.tab === 'updates') b.querySelector('.badge').textContent = n || ''; });
+    const [title, text] = headline(this.snap, this.progress), n = wants(this.snap).length;
+    this.hud.replaceChildren(h('h1', null, title), h('p', null, text), allButton(this) ?? '');
+    for (const b of this.nav.children) {
+      b.setAttribute('aria-current', !app && b.dataset.tab === tab ? 'page' : 'false');
+      if (b.dataset.tab === 'updates') b.querySelector('.badge').textContent = n || '';
+    }
     const key = view + app + this.pick, keep = key === this.key ? this.panel.scrollTop : 0;
-    this.panel.innerHTML = view === 'app' ? appPage(this) : view === 'updates' ? updatesPage(this) : view === 'settings' ? settingsPage(this) : '';
+    const page = view === 'app' ? appPage(this, this.find(app)) : view === 'updates' ? updatesPage(this) : view === 'settings' ? settingsPage(this) : [];
+    this.panel.replaceChildren(...page.filter(Boolean));
     this.panel.scrollTop = keep; this.key = key; this.panel.inert = view === 'home'; this.hud.inert = view !== 'home';
-    DESIGNS[this.design].sync(this); this.tick();
+    Home.sync(this); this.tick();
+    if (focused) {
+      const all = [...inside.querySelectorAll('button:not(:disabled), input')];
+      // the same control, or else whatever the same app offers now
+      (all.find(e => focusKey(e) === focused) ?? all.find(e => id && e.dataset.id === id) ?? (inside === this.panel ? this.panel : null))?.focus({ preventScroll: true });
+    }
   }
   tick() { // called on every step of a download, so it touches as little as possible
-    for (const id in State.job[this.dev]) {
-      const j = State.job[this.dev][id];
-      this.el.querySelectorAll(`[data-p="${id}"]`).forEach(e => e.style.setProperty('--p', j.p));
-      this.el.querySelectorAll(`[data-pt="${id}"]`).forEach(e => e.textContent = j.step);
+    for (const a of this.snap.apps) {
+      if (a.status !== 'busy') continue;
+      const p = this.progress[a.id], id = CSS.escape(a.id);
+      this.el.querySelectorAll(`[data-p="${id}"]`).forEach(e => e.style.setProperty('--p', fraction(p)));
+      this.el.querySelectorAll(`[data-pt="${id}"]`).forEach(e => e.textContent = stepText(p));
     }
-    DESIGNS[this.design].tick?.(this);
   }
-  say(t) { this.toast.textContent = t; this.toast.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => this.toast.classList.remove('on'), 2600); }
-  ask(html, yes, cls = '') { this.sheet.innerHTML = `<div class="card ${cls}" role="dialog" aria-modal="true">${html}</div>`; this.sheet.hidden = false; this.yes = yes; this.sheet.querySelector('button')?.focus({ preventScroll: true }); }
+  say(t) { this.toast.textContent = t; this.toast.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => this.toast.classList.remove('on'), 3200); }
+  /* Commands carry app ids and setting names only */
+  async send(command, args) {
+    try { await this.backend.call(command, args); return true; }
+    catch (e) { this.say(typeof e === 'string' ? e : 'That did not work. Nothing was changed.'); return false; }
+  }
+  ask(title, text, no, yes, run, cls = '') {
+    this.opener = focusKey(document.activeElement);
+    const cancel = h('button', { class: 'act soft', 'data-do': 'no' }, no);
+    this.sheet.replaceChildren(h('div', { class: 'card', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      h('h3', null, title), h('p', null, text), h('div', null, cancel, h('button', { class: 'act ' + cls, 'data-do': 'yes' }, yes))));
+    this.sheet.hidden = false; this.yes = run; this.behind(true); cancel.focus({ preventScroll: true });
+  }
+  behind(inert) { for (const e of [this.scene, this.hud, this.panel, this.nav, this.back]) e.inert = inert; }
+  close() {
+    this.sheet.hidden = true; this.yes = null; this.behind(false); this.sync();
+    [...this.el.querySelectorAll('button')].find(b => focusKey(b) === this.opener && !b.closest('[inert]'))?.focus({ preventScroll: true });
+  }
+  /* "Ask before big downloads": a size that is not known counts as big */
+  download(apps, title, run) {
+    if (!this.snap.online) return this.say('There is no internet. Nothing was changed.');
+    if (this.snap.settings.ask && apps.some(a => a.size == null || a.size > BIG))
+      this.ask(title, `The download is ${totalText(apps)}. This counts against your internet quota.`, 'Not now', 'Download', run);
+    else run();
+  }
+  async history_of(id) {
+    if (this.find(id).releases.length) return;
+    try { const list = await this.backend.call('notes', { id }); if (Array.isArray(list)) { this.history[id] = list; this.sync(); } } catch { /* the page says there are none */ }
+  }
   do(k, v) {
-    const { dev: d } = this, id = v.id;
+    if (k === 'retry') return this.load();
+    if (!this.snap) return;
+    const id = v.id, app = id && this.find(id), was = this.app;
     if (k === 'tab') { this.tab = v.tab; this.app = null; this.sync(); }
-    else if (k === 'app') { this.app = this.app === id ? this.app : id; this.pick = 0; this.sync(); this.panel.focus({ preventScroll: true }); }
-    else if (k === 'back') { if (this.app) this.app = null; else this.tab = 'home'; this.sync(); }
+    else if (k === 'app') {
+      this.app = was === id ? null : id; this.pick = 0; this.sync();
+      if (this.app) { this.panel.focus({ preventScroll: true }); this.history_of(id); }
+    }
+    else if (k === 'back') {
+      if (was) this.app = null; else this.tab = 'home';
+      this.sync();
+      const from = was ? `[data-do="app"][data-id="${CSS.escape(was)}"]` : '[data-tab="home"]';
+      [...this.el.querySelectorAll(from)].find(e => !e.closest('[inert]'))?.focus({ preventScroll: true });
+    }
     else if (k === 'pick') { this.pick = +v.k; this.sync(); }
-    else if (k === 'open') this.say(`${byId[id].name} would open here.`);
-    else if (k === 'install') this.want(id);
-    else if (k === 'cancel') { const j = State.job[d][id]; clearInterval(j.t); delete State.job[d][id]; this.say('Stopped. Nothing was changed.'); refresh(d); }
-    else if (k === 'all') wants(d).forEach((a, i) => setTimeout(() => status(d, a.id) === 'update' && this.start(a.id), i * 500));
-    else if (k === 'check') this.say(State.online ? 'Checked all your apps just now.' : 'No internet, so nothing was checked.');
-    else if (k === 'remove') this.ask(`<h3>Remove ${byId[id].name}?</h3><p>${d === 'pc' ? 'Its settings and files stay on this PC.' : 'Android also deletes what the app saved on this phone.'}</p><div><button class="act soft" data-do="no">Keep it</button><button class="act bad" data-do="yes">Remove</button></div>`, () => { State.have[d][id] = null; this.say(byId[id].name + ' is removed.'); refresh(d); });
-    else if (k === 'yes' || k === 'no') { this.sheet.hidden = true; const f = this.yes; this.yes = null; k === 'yes' ? f?.() : this.nope?.(); this.nope = null; }
-  }
-  want(id) {
-    const a = byId[id], size = a[this.dev].size;
-    if (State.set[this.dev].ask && size > 100 && State.online) this.ask(`${icon(id, 48)}<h3>Download ${mb(size)}?</h3><p>${a.name} is the largest of your apps on the PC. This counts against your internet quota.</p><div><button class="act soft" data-do="no">Not now</button><button class="act" data-do="yes">Download</button></div>`, () => this.start(id));
-    else this.start(id);
-  }
-  start(id) {
-    const d = this.dev, a = byId[id], j = State.job[d][id] = { p: 0, step: 'Starting' }, size = a[d].size, up = State.have[d][id] != null;
-    refresh(d);
-    const T = 2600 + size * 14, t0 = performance.now();
-    j.t = setInterval(() => {
-      const t = (performance.now() - t0) / T;
-      if (!State.online && t > .12) { clearInterval(j.t); j.p = 0; j.fail = 'There is no internet. Nothing was changed.'; return refresh(d); }
-      if (t < .85) { j.p = t / .85 * .9; j.step = `${mb(Math.max(.1, size * t / .85))} of ${mb(size)}`; }
-      else if (t < 1) { j.p = .9 + (t - .85) / .15 * .1; j.step = 'Checking the file'; }
-      else {
-        clearInterval(j.t); j.p = 1; j.step = d === 'phone' ? 'Waiting for you' : 'Installing';
-        const done = () => { delete State.job[d][id]; State.have[d][id] = 0; State.log[d].unshift([id, newest(id), 'Just now']); this.say(`${a.name} ${newest(id)} is ready.`); refresh(d); };
-        if (d === 'phone') this.confirm(id, up, done); else setTimeout(() => State.job[d][id] === j && done(), 600);
-      }
-      SCREENS.forEach(s => s.dev === d && s.tick());
-    }, 60);
-  }
-  confirm(id, up, done) { // Android's own question; two apps wait for each other
-    if (!this.sheet.hidden) return setTimeout(() => State.job.phone[id] && this.confirm(id, up, done), 300);
-    this.nope = () => { delete State.job.phone[id]; this.say('Not installed. Nothing was changed.'); refresh('phone'); };
-    this.ask(`<div class="sys">${icon(id, 32)}<b>${byId[id].name}</b></div><p>Do you want to ${up ? 'update' : 'install'} this app?${up ? ' Your data stays.' : ''}</p><div><button data-do="no">Cancel</button><button data-do="yes">${up ? 'Update' : 'Install'}</button></div>`, done, 'android');
+    else if (k === 'open') this.send('open', { id }).then(ok => ok && this.say(`Opening ${app.name}.`));
+    else if (k === 'install') this.download([app], `${app.status === 'absent' ? 'Install' : 'Update'} ${app.name}?`, () => this.send('install', { id }));
+    else if (k === 'all') this.download(wants(this.snap), 'Update everything?', () => this.send('update_all'));
+    else if (k === 'cancel') this.send('cancel', { id }).then(ok => ok && this.say('Stopped. Nothing was changed.'));
+    else if (k === 'check') {
+      if (!this.snap.online) this.say('No internet. Trying anyway.');
+      this.send('check').then(ok => ok && this.say(this.snap.online ? 'Checked all your apps.' : 'No internet, so nothing was checked.'));
+    }
+    else if (k === 'rollback') this.ask(`Go back to the previous ${app.name}?`, 'The version you have now is replaced.', 'Stay', 'Go back', () => this.send('rollback', { id }));
+    else if (k === 'remove') this.ask(`Remove ${app.name}?`, this.snap.device === 'pc' ? 'Its settings and files stay on this PC.' : 'Android also deletes what the app saved on this phone.', 'Keep it', 'Remove', () => this.send('remove', { id }), 'bad');
+    else if (k === 'yes' || k === 'no') { const run = this.yes; this.close(); if (k === 'yes') run?.(); }
   }
 }
-const refresh = d => SCREENS.forEach(s => s.dev === d && s.sync());
