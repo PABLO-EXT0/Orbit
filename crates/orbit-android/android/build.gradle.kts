@@ -29,5 +29,8 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
+    // For AppCompatActivity in the plugin's resume and pause hooks
+    implementation("androidx.appcompat:appcompat:1.7.1")
     implementation(project(":tauri-android"))
+    testImplementation("junit:junit:4.13.2")
 }
