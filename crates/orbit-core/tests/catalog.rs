@@ -93,3 +93,20 @@ fn unsafe_entries_are_refused() {
         assert!(Catalog::parse(&edited(change)).is_err(), "{what}");
     }
 }
+
+/// The format release.yml publishes: `tauri signer sign catalog.json`. The key was
+/// made for this test and thrown away.
+#[test]
+fn a_catalog_signed_like_the_release_is_accepted() {
+    use orbit_core::verify::minisign;
+    let catalog: &[u8] = include_bytes!("data/signed-catalog.json");
+    let signature = include_str!("data/signed-catalog.json.sig");
+    let key = include_str!("data/test-key.pub");
+    // As checked out on Windows the line ends could differ.
+    let catalog: Vec<u8> = catalog.iter().copied().filter(|b| *b != b'\r').collect();
+    minisign(&catalog, signature, key).unwrap();
+    assert_eq!(Catalog::builtin().replaced_by(&catalog).serial, 1000);
+    let mut changed = catalog.clone();
+    changed.push(b' ');
+    assert!(minisign(&changed, signature, key).is_err());
+}

@@ -507,6 +507,10 @@ pub struct History {
     pub etag: Option<String>,
     /// Newest first.
     pub releases: Vec<Release>,
+    /// GitHub's sha256 of each release file, to the version it belongs to. An
+    /// AppImage carries no version, so this is how an installed one is recognised.
+    #[serde(default)]
+    pub digests: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -518,6 +522,33 @@ struct ApiRelease {
     prerelease: bool,
     published_at: Option<String>,
     body: Option<String>,
+    #[serde(default)]
+    assets: Vec<ApiAsset>,
+}
+
+#[derive(Deserialize)]
+struct ApiAsset {
+    digest: Option<String>,
+}
+
+/// Every published release's file digests.
+fn parse_digests(app: &CatalogApp, body: &[u8]) -> Result<BTreeMap<String, String>, FeedError> {
+    let list: Vec<ApiRelease> = serde_json::from_slice(body).map_err(format_error)?;
+    let mut digests = BTreeMap::new();
+    for release in list.into_iter().filter(|r| !r.draft && !r.prerelease) {
+        let Some(version) = app.version_of_tag(&release.tag_name) else {
+            continue;
+        };
+        for asset in release.assets {
+            let digest = asset.digest.as_deref();
+            if let Some(sha) = digest.and_then(|d| d.strip_prefix("sha256:")) {
+                if is_sha256(sha) {
+                    digests.insert(sha.to_ascii_lowercase(), version.clone());
+                }
+            }
+        }
+    }
+    Ok(digests)
 }
 
 /// Turns the API's release list into versions: only tags that match the catalog's
@@ -556,6 +587,7 @@ pub async fn history(
         None => Ok(cached.cloned().unwrap_or_default()),
         Some(reply) => Ok(History {
             releases: parse_history(app, &reply.body)?,
+            digests: parse_digests(app, &reply.body)?,
             etag: reply.etag,
         }),
     }

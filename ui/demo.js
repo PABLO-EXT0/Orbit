@@ -44,13 +44,14 @@ function demoSnapshot(scenario, device, now = Date.now()) {
     return {
       id, name, color, status, installed, newest: rel[0][0], size: made ? Math.round(sizes[d] * 1e6) : null,
       releases: rel.map(([version, date, notes]) => ({ version, date, notes })),
+      system: false, has_previous: status === 'update' && installed != null,
       error: status === 'fail' ? 'The download stopped half way. Check the internet and try again. Nothing was changed.' : null,
     };
   });
   return {
     device, online: scenario !== 'offline', checked_at: scenario === 'offline' ? at - 7200 : at, orbit_version: DEMO_VERSION,
     settings: { check: true, ask: true, notify: true, auto: false, keep: false, wifi: true },
-    apps, log: scenario === 'first' ? [] : [{ id: device === 'pc' ? 'grabbit' : 'cueform', version: device === 'pc' ? '1.6.9' : '0.1.87', at: at - 86400 }],
+    orbit_update: null, apps, log: scenario === 'first' ? [] : [{ id: device === 'pc' ? 'grabbit' : 'cueform', version: device === 'pc' ? '1.6.9' : '0.1.87', at: at - 86400 }],
   };
 }
 
@@ -83,9 +84,10 @@ function demoBackend(scenario, device) {
     cancel: ({ id }) => { stop(id); const a = find(id); a.status = idle(a); changed(); },
     open: () => {},
     remove: ({ id }) => { const a = find(id); a.installed = null; a.status = 'absent'; a.error = null; changed(); },
-    rollback: ({ id }) => { const a = find(id), old = a.releases[1]; if (old) { a.installed = old.version; a.status = 'update'; changed(); } },
+    rollback: ({ id }) => { const a = find(id), old = a.releases[1]; if (old) { a.installed = old.version; a.status = 'update'; a.has_previous = false; changed(); } },
     set_setting: ({ key, value }) => { snap.settings[key] = value; changed(); },
     notes: ({ id }) => find(id)?.releases ?? [],
+    update_self: () => {},
   };
   return {
     call: async (command, args = {}) => structuredClone(commands[command](args)),

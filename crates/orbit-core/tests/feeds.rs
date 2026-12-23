@@ -10,7 +10,16 @@ use Platform::{Android, LinuxX64, WindowsX64};
 
 fn sample(name: &str) -> Vec<u8> {
     let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../backend/samples/");
-    std::fs::read(format!("{dir}{name}")).unwrap()
+    let bytes = std::fs::read(format!("{dir}{name}")).unwrap();
+    // Git on Windows may check text out with CRLF, and the signatures cover LF.
+    // No sample has a CRLF of its own.
+    let mut out = Vec::with_capacity(bytes.len());
+    for (i, byte) in bytes.iter().enumerate() {
+        if !(*byte == b'\r' && bytes.get(i + 1) == Some(&b'\n')) {
+            out.push(*byte);
+        }
+    }
+    out
 }
 
 fn app(id: &str) -> CatalogApp {

@@ -1,1 +1,763 @@
-//! Downloads and installs, one at a time, with progress events. Task 8.
+//! What Orbit knows and does: checks, and downloads and installs, one install at
+//! a time, with `state` and `progress` events.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use futures_util::future::join_all;
+use orbit_core::catalog::{Catalog, CatalogApp, Feed, Platform};
+use orbit_core::download::{DownloadError, Downloader, Job, Policy};
+use orbit_core::feeds::{self, FeedError, Net, Source};
+use orbit_core::state::{self, Found, Store};
+use orbit_core::types::{App, Device, FeedRelease, Progress, Release, Snapshot, Status, Step};
+use orbit_core::verify::{self, Proof};
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::oneshot;
+
+use crate::{platform, self_update};
+
+/// "Ask before big downloads": such an update never starts on its own.
+const BIG: u64 = 100_000_000;
+/// At most ten progress events a second.
+const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+
+pub struct Hub {
+    pub handle: AppHandle,
+    /// Orbit's own data folder.
+    dir: PathBuf,
+    pub net: Net,
+    pub files: Downloader,
+    data: Mutex<Data>,
+    checking: tokio::sync::Mutex<()>,
+    /// One install, removal or rollback at a time.
+    pub system: tokio::sync::Mutex<()>,
+    scanned: tokio::sync::OnceCell<()>,
+}
+
+struct Data {
+    catalog: Catalog,
+    store: Store,
+    found: BTreeMap<String, Found>,
+    /// Apps being worked on. The sender is there as long as the job can be cancelled.
+    jobs: BTreeMap<String, Option<oneshot::Sender<()>>>,
+    errors: BTreeMap<String, String>,
+    online: bool,
+    failed_at: Option<i64>,
+    orbit_update: Option<String>,
+}
+
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+/// The key that Orbit's own files are signed with, from `tauri.conf.json`.
+pub fn own_key(handle: &AppHandle) -> Option<String> {
+    let updater = handle.config().plugins.0.get("updater")?;
+    updater.get("pubkey")?.as_str().map(str::to_string)
+}
+
+/// What happened and what to do.
+pub fn say(error: FeedError) -> String {
+    match error {
+        FeedError::Network(_)
+        | FeedError::Fetch(DownloadError::Network(_) | DownloadError::Cut) => {
+            "The connection to GitHub failed. Check the internet and try again. Nothing was changed."
+                .into()
+        }
+        FeedError::Fetch(DownloadError::Space { needed, .. }) => format!(
+            "There is not enough free space. Free {} MB and try again.",
+            needed.div_ceil(1_000_000)
+        ),
+        other => {
+            let text = other.to_string();
+            let mut letters = text.chars();
+            let first: String = letters.next().into_iter().flat_map(char::to_uppercase).collect();
+            format!(
+                "{first}{}. Nothing was changed; try again later.",
+                letters.as_str()
+            )
+        }
+    }
+}
+
+fn is_offline(error: &FeedError) -> bool {
+    matches!(
+        error,
+        FeedError::Network(_) | FeedError::Fetch(DownloadError::Network(_))
+    )
+}
+
+/// The release itself is wrong, which the app's page should say.
+fn is_refusal(error: &FeedError) -> bool {
+    matches!(
+        error,
+        FeedError::Proof(_)
+            | FeedError::Outside
+            | FeedError::Older { .. }
+            | FeedError::TooLarge
+            | FeedError::Format(_)
+    )
+}
+
+impl Hub {
+    pub fn new(handle: AppHandle) -> Result<Arc<Self>, Box<dyn std::error::Error>> {
+        let dir = handle.path().app_data_dir()?;
+        let store = Store::load(&dir.join("state.json"));
+        let mut catalog = Catalog::builtin();
+        // Kept from an earlier check, and verified again.
+        if let (Ok(bytes), Ok(signature), Some(key)) = (
+            std::fs::read(dir.join("catalog.json")),
+            std::fs::read_to_string(dir.join("catalog.json.sig")),
+            own_key(&handle),
+        ) {
+            if verify::minisign(&bytes, &signature, &key).is_ok() {
+                catalog = catalog.replaced_by(&bytes);
+            }
+        }
+        Ok(Arc::new(Self {
+            net: Net::new()?,
+            files: Downloader::new(dir.join("downloads"))?,
+            data: Mutex::new(Data {
+                catalog,
+                store,
+                found: BTreeMap::new(),
+                jobs: BTreeMap::new(),
+                errors: BTreeMap::new(),
+                online: true,
+                failed_at: None,
+                orbit_update: None,
+            }),
+            checking: Default::default(),
+            system: Default::default(),
+            scanned: Default::default(),
+            handle,
+            dir,
+        }))
+    }
+
+    fn data(&self) -> MutexGuard<'_, Data> {
+        // A panic elsewhere must not stop Orbit.
+        self.data.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn save(&self, data: &Data) {
+        // Only memory of what was seen: failing to write it must not fail a job.
+        if let Err(error) = data.store.save(&self.dir.join("state.json")) {
+            eprintln!("Orbit could not save its state: {error}");
+        }
+    }
+
+    fn view(data: &Data, app: &CatalogApp) -> App {
+        state::view(
+            app,
+            Platform::current(),
+            &data.store,
+            data.found.get(&app.id),
+            data.jobs.contains_key(&app.id),
+            data.errors.get(&app.id).map(String::as_str),
+        )
+    }
+
+    fn snapshot_of(&self, data: &Data) -> Snapshot {
+        Snapshot {
+            device: if cfg!(target_os = "android") {
+                Device::Phone
+            } else {
+                Device::Pc
+            },
+            online: data.online,
+            checked_at: data.store.checked_at,
+            orbit_version: self.handle.package_info().version.to_string(),
+            settings: data.store.settings.clone(),
+            apps: data
+                .catalog
+                .apps
+                .iter()
+                .map(|app| Self::view(data, app))
+                .collect(),
+            log: data.store.log.clone(),
+            orbit_update: data.orbit_update.clone(),
+        }
+    }
+
+    /// The first call waits until the device has been looked at.
+    pub async fn snapshot(&self) -> Snapshot {
+        self.ready().await;
+        self.snapshot_of(&self.data())
+    }
+
+    pub async fn ready(&self) {
+        self.scanned.get_or_init(|| self.scan()).await;
+    }
+
+    pub fn emit(&self) {
+        let snapshot = self.snapshot_of(&self.data());
+        let _ = self.handle.emit("state", snapshot);
+    }
+
+    fn progress(&self, id: &str, step: Step, done: u64, total: u64) {
+        let _ = self.handle.emit(
+            "progress",
+            Progress {
+                id: id.into(),
+                step,
+                done,
+                total,
+            },
+        );
+    }
+
+    /// The app, if it is in the list and made for this device.
+    fn app(&self, id: &str) -> Result<(CatalogApp, Platform), String> {
+        let data = self.data();
+        let app = data
+            .catalog
+            .app(id)
+            .ok_or("Orbit does not know this app.")?;
+        let platform = Platform::current()
+            .filter(|p| app.platforms.contains_key(p))
+            .ok_or_else(|| format!("{} is not made for this device.", app.name))?;
+        Ok((app.clone(), platform))
+    }
+
+    async fn look(&self, app: CatalogApp) -> Option<Found> {
+        let handle = self.handle.clone();
+        tokio::task::spawn_blocking(move || platform::installed(&handle, &app))
+            .await
+            .ok()?
+            .unwrap_or_else(|error| {
+                eprintln!("{error}");
+                None
+            })
+    }
+
+    /// Reads again what is installed. The apps' own updaters change it too.
+    pub async fn scan(&self) {
+        let apps: Vec<CatalogApp> = {
+            let data = self.data();
+            data.catalog
+                .apps
+                .iter()
+                .filter(|a| Platform::current().is_some_and(|p| a.platforms.contains_key(&p)))
+                .cloned()
+                .collect()
+        };
+        for app in apps {
+            self.rescan(&app).await;
+        }
+    }
+
+    async fn rescan(&self, app: &CatalogApp) {
+        let found = self.look(app.clone()).await;
+        let mut data = self.data();
+        match found {
+            Some(found) => data.found.insert(app.id.clone(), found),
+            None => data.found.remove(&app.id),
+        };
+    }
+
+    // ------------------------------------------------------------ checking
+
+    /// A newer signed app list from `orbit-channel`, if there is one.
+    async fn refresh_catalog(&self) {
+        let Some(key) = own_key(&self.handle) else {
+            return;
+        };
+        let url = format!(
+            "https://github.com/{}/releases/download/orbit-channel/catalog.json",
+            self_update::REPO
+        );
+        let get =
+            |url: String| async move { self.net.small(self_update::REPO, &url, 256 * 1024).await };
+        let (Ok(bytes), Ok(signature)) = (get(url.clone()).await, get(format!("{url}.sig")).await)
+        else {
+            return;
+        };
+        let Ok(signature) = String::from_utf8(signature) else {
+            return;
+        };
+        if verify::minisign(&bytes, &signature, &key).is_err() {
+            eprintln!("The published app list has a bad signature and was not used.");
+            return;
+        }
+        let mut data = self.data();
+        let old = data.catalog.serial;
+        data.catalog = data.catalog.clone().replaced_by(&bytes);
+        if data.catalog.serial > old {
+            let written = std::fs::create_dir_all(&self.dir)
+                .and_then(|()| std::fs::write(self.dir.join("catalog.json"), &bytes))
+                .and_then(|()| std::fs::write(self.dir.join("catalog.json.sig"), signature));
+            if let Err(error) = written {
+                eprintln!("Orbit could not keep the new app list: {error}");
+            }
+        }
+    }
+
+    pub async fn check(self: &Arc<Self>) {
+        let _one = self.checking.lock().await;
+        self.refresh_catalog().await;
+        let (catalog, seen, histories) = {
+            let data = self.data();
+            (
+                data.catalog.clone(),
+                data.store.seen.clone(),
+                data.store.history.clone(),
+            )
+        };
+        if let Some(platform) = Platform::current() {
+            let releases = feeds::check_all(&self.net, &catalog, platform, &seen);
+            let older = join_all(
+                catalog
+                    .apps
+                    .iter()
+                    .filter(|a| a.platforms.contains_key(&platform))
+                    .map(|app| {
+                        let cached = histories.get(&app.id);
+                        async move { (app, feeds::history(&self.net, app, cached).await) }
+                    }),
+            );
+            let (releases, older) = tokio::join!(releases, older);
+
+            let mut data = self.data();
+            // On an error, such as GitHub's hourly limit, the old history stays.
+            for (app, history) in older {
+                if let Ok(history) = history {
+                    data.store.history.insert(app.id.clone(), history);
+                }
+            }
+            let (mut good, mut bad, mut offline) = (0, 0, 0);
+            for (id, result) in releases {
+                let Some(app) = catalog.app(id) else { continue };
+                match result {
+                    Ok(release) => {
+                        good += 1;
+                        data.errors.remove(id);
+                        data.store.found(app, release);
+                    }
+                    Err(error) => {
+                        bad += 1;
+                        offline += usize::from(is_offline(&error));
+                        eprintln!("{id}: {error}");
+                        if is_refusal(&error) {
+                            data.errors.insert(id.into(), say(error));
+                        }
+                    }
+                }
+            }
+            if good > 0 {
+                data.store.checked_at = Some(now());
+            }
+            data.online = good > 0 || bad == 0 || offline < bad;
+            data.failed_at = (bad > 0).then(now);
+            self.save(&data);
+        }
+        let orbit_update = self_update::check(self).await;
+        self.data().orbit_update = orbit_update;
+        self.scan().await;
+        self.emit();
+        self.update_on_its_own();
+        self.notify();
+    }
+
+    /// Whether the daily check should run now.
+    pub fn check_due(&self) -> bool {
+        let data = self.data();
+        data.store.settings.check && state::due(now(), data.store.checked_at, data.failed_at)
+    }
+
+    fn updates(data: &Data) -> Vec<App> {
+        data.catalog
+            .apps
+            .iter()
+            .map(|app| Self::view(data, app))
+            .filter(|a| matches!(a.status, Status::Update | Status::Unknown) && !a.system)
+            .collect()
+    }
+
+    fn update_on_its_own(self: &Arc<Self>) {
+        let ids: Vec<String> = {
+            let data = self.data();
+            let settings = &data.store.settings;
+            if !settings.auto {
+                return;
+            }
+            Self::updates(&data)
+                .into_iter()
+                .filter(|a| a.status == Status::Update)
+                .filter(|a| !settings.ask || a.size.is_some_and(|s| s <= BIG))
+                // VortexMC's silent installer closes the app and starts it again.
+                .filter(|a| {
+                    !cfg!(windows)
+                        || data
+                            .catalog
+                            .app(&a.id)
+                            .is_some_and(|c| !matches!(c.feed, Feed::Vortexmc { .. }))
+                })
+                .map(|a| a.id)
+                .collect()
+        };
+        for id in ids {
+            if let Err(error) = self.install(&id) {
+                eprintln!("{error}");
+            }
+        }
+    }
+
+    /// One silent notification that names what has not been named before.
+    fn notify(self: &Arc<Self>) {
+        let (keys, names) = {
+            let mut data = self.data();
+            if !data.store.settings.notify {
+                return;
+            }
+            let mut out: Vec<(String, String)> = Self::updates(&data)
+                .into_iter()
+                .map(|a| {
+                    let version = a.newest.unwrap_or_default();
+                    (format!("{}@{version}", a.id), a.name)
+                })
+                .collect();
+            if let Some(version) = &data.orbit_update {
+                out.push((format!("orbit@{version}"), "Orbit".into()));
+            }
+            if out.iter().all(|(key, _)| data.store.notified.contains(key)) {
+                return;
+            }
+            let (keys, names): (Vec<_>, Vec<_>) = out.into_iter().unzip();
+            data.store.notified.extend(keys.clone());
+            self.save(&data);
+            (keys, names)
+        };
+        let title = if names.len() == 1 {
+            "An update is out".to_string()
+        } else {
+            format!("{} updates are out", names.len())
+        };
+        let hub = self.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            if let Err(error) = show(&hub.handle, &title, &names.join(", ")) {
+                eprintln!("{error}");
+                let mut data = hub.data();
+                for key in keys {
+                    data.store.notified.remove(&key);
+                }
+                hub.save(&data);
+            }
+        });
+    }
+
+    // ------------------------------------------------------------ installing
+
+    /// Starts to install or update. How it goes arrives as events.
+    pub fn install(self: &Arc<Self>, id: &str) -> Result<(), String> {
+        let (app, platform) = self.app(id)?;
+        let cancelled = {
+            let mut data = self.data();
+            if data.jobs.contains_key(id) {
+                return Ok(());
+            }
+            if data.found.get(id).is_some_and(|f| f.system) {
+                return Err(format!(
+                    "{} is installed by your system. Update it there.",
+                    app.name
+                ));
+            }
+            let (cancel, cancelled) = oneshot::channel();
+            data.jobs.insert(id.into(), Some(cancel));
+            data.errors.remove(id);
+            cancelled
+        };
+        self.emit();
+        let hub = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let result = hub.run(&app, platform, cancelled).await;
+            {
+                let mut data = hub.data();
+                data.jobs.remove(&app.id);
+                if let Err(error) = result {
+                    data.errors.insert(app.id.clone(), error);
+                }
+                hub.save(&data);
+            }
+            hub.emit();
+        });
+        Ok(())
+    }
+
+    pub fn update_all(self: &Arc<Self>) -> Result<(), String> {
+        let ids: Vec<String> = Self::updates(&self.data())
+            .into_iter()
+            .map(|a| a.id)
+            .collect();
+        ids.iter().try_for_each(|id| self.install(id))
+    }
+
+    pub fn cancel(&self, id: &str) -> Result<(), String> {
+        match self.data().jobs.get_mut(id) {
+            None => Ok(()),
+            Some(slot) => match slot.take() {
+                Some(cancel) => {
+                    let _ = cancel.send(());
+                    Ok(())
+                }
+                None => Err("It is being installed and can no longer be stopped.".into()),
+            },
+        }
+    }
+
+    async fn run(
+        &self,
+        app: &CatalogApp,
+        platform: Platform,
+        cancelled: oneshot::Receiver<()>,
+    ) -> Result<(), String> {
+        let (release, file) = tokio::select! {
+            _ = cancelled => return Ok(()),
+            fetched = self.fetch(app, platform) => fetched?,
+        };
+        // From here on it can no longer be stopped.
+        if self
+            .data()
+            .jobs
+            .get_mut(&app.id)
+            .and_then(Option::take)
+            .is_none()
+        {
+            let _ = tokio::fs::remove_file(&file).await;
+            return Ok(());
+        }
+        let _turn = self.system.lock().await;
+        let step = if platform == Platform::Android {
+            Step::Confirm
+        } else {
+            Step::Install
+        };
+        self.progress(&app.id, step, 0, 0);
+        let result = self.place(app, &file, &release.version).await;
+        let _ = tokio::fs::remove_file(&file).await;
+        self.rescan(app).await;
+        result?;
+
+        let version = release.version.clone();
+        let mut data = self.data();
+        data.store.found(app, release);
+        let Some(installed) = data.found.get(&app.id) else {
+            return Err(format!(
+                "{} is not there after installing. Try again.",
+                app.name
+            ));
+        };
+        // A feed without a signature could claim any version.
+        if let Some(have) = installed.version.clone() {
+            if feeds::compare(&app.feed, &have, &version).is_ne() {
+                data.store.distrust(&app.id);
+                return Err(format!(
+                    "The download of {} was version {have}, not the {version} it claimed to be.",
+                    app.name
+                ));
+            }
+        }
+        data.store.installed_now(&app.id, &version, now());
+        Ok(())
+    }
+
+    async fn place(&self, app: &CatalogApp, file: &Path, version: &str) -> Result<(), String> {
+        let keep = self.data().store.settings.keep;
+        let handle = self.handle.clone();
+        let (app, file, version) = (app.clone(), file.to_path_buf(), version.to_string());
+        tokio::task::spawn_blocking(move || platform::install(&handle, &app, &file, &version, keep))
+            .await
+            .map_err(|_| "The install stopped unexpectedly. Try again.".to_string())?
+    }
+
+    /// Reads the feed afresh, then downloads and verifies.
+    async fn fetch(
+        &self,
+        app: &CatalogApp,
+        platform: Platform,
+    ) -> Result<(FeedRelease, PathBuf), String> {
+        self.progress(&app.id, Step::Start, 0, 0);
+        self.wifi_only().await?;
+        let (seen, installed) = {
+            let data = self.data();
+            (
+                data.store.seen.get(&app.id).cloned(),
+                Self::view(&data, app).installed,
+            )
+        };
+        let release = feeds::read(&self.net, app, platform, seen.as_deref())
+            .await
+            .map_err(say)?;
+        if installed.is_some_and(|have| feeds::compare(&app.feed, &release.version, &have).is_lt())
+        {
+            return Err(format!(
+                "The installed {} is newer than the release, so nothing was changed.",
+                app.name
+            ));
+        }
+        let key = match &app.feed {
+            Feed::Tauri { minisign, .. } => Some(minisign.as_str()),
+            _ => None,
+        };
+        let file = self.download(app, &release, key).await.map_err(say)?;
+        Ok((release, file))
+    }
+
+    pub async fn download(
+        &self,
+        app: &CatalogApp,
+        release: &FeedRelease,
+        key: Option<&str>,
+    ) -> Result<PathBuf, FeedError> {
+        let proof = Proof::of(&release.file, key)?;
+        let policy = Policy::github(&app.repo)?;
+        let job = Job {
+            url: &release.file.url,
+            name: release.file.sha256.as_deref().unwrap_or(&release.version),
+            size: release.file.size,
+            proof: &proof,
+            policy: &policy,
+        };
+        let mut last: Option<Instant> = None;
+        let file = self
+            .files
+            .fetch(job, |done, total| {
+                if done == total {
+                    self.progress(&app.id, Step::Verify, 0, 0);
+                } else if last.is_none_or(|at| at.elapsed() >= PROGRESS_EVERY) {
+                    last = Some(Instant::now());
+                    self.progress(&app.id, Step::Download, done, total);
+                }
+            })
+            .await?;
+        Ok(file)
+    }
+
+    /// The phone's "Download on Wi-Fi only".
+    pub async fn wifi_only(&self) -> Result<(), String> {
+        #[cfg(target_os = "android")]
+        if self.data().store.settings.wifi {
+            let handle = self.handle.clone();
+            let metered = tokio::task::spawn_blocking(move || platform::android::metered(&handle))
+                .await
+                .map_err(|e| e.to_string())??;
+            if metered {
+                return Err(
+                    "Orbit only downloads on Wi-Fi. Connect to Wi-Fi, or change it in Settings."
+                        .into(),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ the rest
+
+    pub async fn open(&self, id: &str) -> Result<(), String> {
+        let (app, _) = self.app(id)?;
+        let handle = self.handle.clone();
+        tokio::task::spawn_blocking(move || platform::open(&handle, &app))
+            .await
+            .map_err(|_| "The app could not be opened. Try again.".to_string())?
+    }
+
+    /// Removes the app, or puts its previous version back.
+    pub async fn change(&self, id: &str, rollback: bool) -> Result<(), String> {
+        let (app, _) = self.app(id)?;
+        {
+            let mut data = self.data();
+            if data.jobs.contains_key(id) {
+                return Err(format!("Orbit is still working on {}.", app.name));
+            }
+            data.jobs.insert(id.into(), None);
+        }
+        self.emit();
+        let result = {
+            let _turn = self.system.lock().await;
+            let (handle, app) = (self.handle.clone(), app.clone());
+            tokio::task::spawn_blocking(move || {
+                if rollback {
+                    platform::rollback(&handle, &app)
+                } else {
+                    platform::remove(&handle, &app)
+                }
+            })
+            .await
+            .unwrap_or_else(|_| Err("That stopped unexpectedly. Try again.".into()))
+        };
+        self.rescan(&app).await;
+        {
+            let mut data = self.data();
+            data.jobs.remove(id);
+            if result.is_ok() {
+                data.errors.remove(id);
+            }
+        }
+        self.emit();
+        result
+    }
+
+    pub fn set_setting(&self, key: &str, value: bool) -> Result<(), String> {
+        {
+            let mut data = self.data();
+            let settings = &mut data.store.settings;
+            *match key {
+                "check" => &mut settings.check,
+                "ask" => &mut settings.ask,
+                "notify" => &mut settings.notify,
+                "auto" => &mut settings.auto,
+                "keep" => &mut settings.keep,
+                "wifi" => &mut settings.wifi,
+                _ => return Err("Orbit does not have this setting.".into()),
+            } = value;
+            data.store
+                .save(&self.dir.join("state.json"))
+                .map_err(|e| format!("The setting could not be saved: {e}."))?;
+        }
+        self.emit();
+        Ok(())
+    }
+
+    pub async fn notes(&self, id: &str) -> Result<Vec<Release>, String> {
+        let (app, releases) = {
+            let data = self.data();
+            let app = data
+                .catalog
+                .app(id)
+                .ok_or("Orbit does not know this app.")?;
+            (app.clone(), Self::view(&data, app).releases)
+        };
+        if !releases.is_empty() {
+            return Ok(releases);
+        }
+        let history = feeds::history(&self.net, &app, None).await.map_err(say)?;
+        let releases = history.releases.iter().take(5).cloned().collect();
+        self.data().store.history.insert(app.id, history);
+        Ok(releases)
+    }
+
+    /// Whether any app is being worked on.
+    pub fn busy(&self) -> bool {
+        !self.data().jobs.is_empty()
+    }
+}
+
+#[cfg(target_os = "android")]
+fn show(handle: &AppHandle, title: &str, body: &str) -> Result<(), String> {
+    platform::android::notify(handle, title, body)
+}
+
+#[cfg(not(target_os = "android"))]
+fn show(_: &AppHandle, title: &str, body: &str) -> Result<(), String> {
+    let mut note = notify_rust::Notification::new();
+    note.appname("Orbit").summary(title).body(body);
+    #[cfg(target_os = "linux")]
+    note.hint(notify_rust::Hint::SuppressSound(true));
+    #[cfg(windows)]
+    note.app_id("space.vortexmc.orbit");
+    note.show().map(drop).map_err(|e| e.to_string())
+}

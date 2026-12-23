@@ -44,6 +44,19 @@ pub fn ed25519(data: &[u8], signature: &str, key: &str) -> Result<(), VerifyErro
         .map_err(|_| VerifyError::BadSignature)
 }
 
+/// Orbit's own `catalog.json`: a pre-hashed minisign signature over the whole file.
+/// Signature and key are as Tauri writes them.
+pub fn minisign(data: &[u8], signature: &str, key: &str) -> Result<(), VerifyError> {
+    let key = minisign_text(key)
+        .and_then(|t| minisign_verify::PublicKey::decode(&t).ok())
+        .ok_or(VerifyError::BadKey)?;
+    let signature = minisign_text(signature)
+        .and_then(|t| minisign_verify::Signature::decode(&t).ok())
+        .ok_or(VerifyError::BadSignature)?;
+    key.verify(data, &signature, false)
+        .map_err(|_| VerifyError::BadSignature)
+}
+
 /// Grabbit: a raw RSA PKCS#1 v1.5 SHA-256 signature over `SHA256SUMS`.
 /// The modulus is hex, as in the catalog.
 pub fn rsa_sha256(

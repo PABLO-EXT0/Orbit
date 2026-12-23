@@ -30,6 +30,22 @@ pub fn installed(handle: &AppHandle, app: &CatalogApp) -> Result<Option<Installe
     }))
 }
 
+pub fn metered(handle: &AppHandle) -> Result<bool, String> {
+    plugin(handle).metered()
+}
+
+pub fn notify(handle: &AppHandle, title: &str, body: &str) -> Result<(), String> {
+    plugin(handle).notify(title, body)
+}
+
+/// The certificate Orbit itself is signed with: its update must carry the same.
+pub fn own_certificate(handle: &AppHandle, package: &str) -> Result<String, String> {
+    let found = plugin(handle).info(package, "Orbit")?;
+    Some(found.cert_sha256)
+        .filter(|cert| !cert.is_empty())
+        .ok_or_else(|| "Orbit cannot read its own signature.".into())
+}
+
 /// `file` is the downloaded and verified APK of `version`.
 pub fn install(
     handle: &AppHandle,

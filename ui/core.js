@@ -72,9 +72,10 @@ function appPage(s, app) {
     h('div', { class: 'app-head' }, icon(app, 56), h('div', null, h('h2', null, app.name), a && h('p', null, a.what))),
     h('div', { class: 'app-act' }, act(s, app, 'big'),
       here && app.status !== 'ok' && soft('open', 'Open'),
-      here && device === 'pc' && settings.keep && soft('rollback', 'Go back'),
-      here && h('button', { class: 'round', 'data-do': 'remove', 'data-id': app.id, 'aria-label': 'Remove ' + app.name }, stroke(G.bin, 22))),
+      here && device === 'pc' && app.has_previous && soft('rollback', 'Go back'),
+      here && !app.system && h('button', { class: 'round', 'data-do': 'remove', 'data-id': app.id, 'aria-label': 'Remove ' + app.name }, stroke(G.bin, 22))),
     fail(app),
+    app.system && h('p', null, 'Updated by your system.'),
     h('dl', { class: 'facts' },
       app.status !== 'none' && fact('On ' + DEV[device], app.installed ?? (isInstalled(app) ? 'Version not recognised' : 'Not installed')),
       fact('Newest', app.newest ?? 'Not checked yet'),
@@ -122,6 +123,9 @@ function settingsPage(s) {
     h('div', { class: 'about' }, h('span', null, h('b', null, 'Orbit ' + orbit_version),
       h('small', null, online ? checkedText(checked_at) : 'No internet. ' + checkedText(checked_at))),
       h('button', { class: 'act soft', 'data-do': 'check' }, 'Check now')),
+    s.snap.orbit_update && h('div', { class: 'about' }, h('span', null, h('b', null, `Orbit ${s.snap.orbit_update} is out`),
+      h('small', null, 'Orbit restarts after updating.')),
+      h('button', { class: 'act', 'data-do': 'self', disabled: !online }, 'Update Orbit')),
   ];
 }
 
@@ -257,6 +261,7 @@ class Screen {
       if (!this.snap.online) this.say('No internet. Trying anyway.');
       this.send('check').then(ok => ok && this.say(this.snap.online ? 'Checked all your apps.' : 'No internet, so nothing was checked.'));
     }
+    else if (k === 'self') { this.say('Downloading the new Orbit.'); this.send('update_self'); }
     else if (k === 'rollback') this.ask(`Go back to the previous ${app.name}?`, 'The version you have now is replaced.', 'Stay', 'Go back', () => this.send('rollback', { id }));
     else if (k === 'remove') this.ask(`Remove ${app.name}?`, this.snap.device === 'pc' ? 'Its settings and files stay on this PC.' : 'Android also deletes what the app saved on this phone.', 'Keep it', 'Remove', () => this.send('remove', { id }), 'bad');
     else if (k === 'yes' || k === 'no') { const run = this.yes; this.close(); if (k === 'yes') run?.(); }

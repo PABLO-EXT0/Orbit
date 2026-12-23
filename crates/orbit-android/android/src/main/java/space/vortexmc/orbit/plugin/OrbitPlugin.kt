@@ -1,14 +1,20 @@
 package space.vortexmc.orbit.plugin
 
+import android.Manifest
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationCompat
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -34,6 +40,14 @@ class InstallArgs {
     var codeInVersion: Boolean = false
 }
 
+@InvokeArg
+class NotifyArgs {
+    lateinit var title: String
+    lateinit var body: String
+}
+
+private const val CHANNEL = "updates"
+
 /** Installed packages, install, open, remove. Only Rust calls these. */
 @TauriPlugin
 class OrbitPlugin(private val activity: Activity) : Plugin(activity) {
@@ -57,6 +71,7 @@ class OrbitPlugin(private val activity: Activity) : Plugin(activity) {
                 result.put("installed", found != null)
                 result.put("versionName", found?.versionName ?: "")
                 result.put("versionCode", found?.versionCode ?: 0L)
+                result.put("certSha256", found?.signers?.singleOrNull() ?: "")
                 invoke.resolve(result)
             } catch (e: Exception) {
                 invoke.reject("Android could not look up ${args.label}.")
@@ -159,6 +174,55 @@ class OrbitPlugin(private val activity: Activity) : Plugin(activity) {
                 packages.packageInstaller.uninstall(args.packageName, report(job.id))
             } catch (e: Exception) {
                 Jobs.fail(context, job, "Android could not remove ${args.label}. Try again.")
+            }
+        }
+    }
+
+    @Command
+    fun metered(invoke: Invoke) {
+        val result = JSObject()
+        val network = context.getSystemService(ConnectivityManager::class.java)
+        result.put("metered", network?.isActiveNetworkMetered ?: false)
+        invoke.resolve(result)
+    }
+
+    /** One silent notification; a new one replaces the last. */
+    @Command
+    fun notify(invoke: Invoke) {
+        val args = invoke.parseArgs(NotifyArgs::class.java)
+        Jobs.onMain {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                    PackageManager.PERMISSION_GRANTED
+                ) {
+                    // Shown from the next check on, if the person says yes.
+                    activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+                    invoke.reject("Notifications are not allowed.")
+                    return@onMain
+                }
+                val manager = context.getSystemService(NotificationManager::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    // Low importance never makes a sound.
+                    manager.createNotificationChannel(
+                        NotificationChannel(CHANNEL, "Updates", NotificationManager.IMPORTANCE_LOW)
+                    )
+                }
+                val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                val notification = NotificationCompat.Builder(context, CHANNEL)
+                    .setSmallIcon(context.applicationInfo.icon)
+                    .setContentTitle(args.title)
+                    .setContentText(args.body)
+                    .setSilent(true)
+                    .setAutoCancel(true)
+                    .setContentIntent(
+                        PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE)
+                    )
+                    .build()
+                manager.notify(1, notification)
+                invoke.resolve()
+            } catch (e: Exception) {
+                invoke.reject("The notification could not be shown.")
             }
         }
     }

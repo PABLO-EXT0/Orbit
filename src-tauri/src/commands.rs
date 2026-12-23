@@ -1,1 +1,71 @@
-//! What the interface can ask for. Task 8; the list is in PLAN.md.
+//! What the interface can ask for; the list is in PLAN.md. It sends app ids and
+//! setting names only, and errors are sentences for the person.
+
+use std::sync::Arc;
+
+use orbit_core::types::{Release, Snapshot};
+use tauri::State;
+
+use crate::jobs::Hub;
+use crate::self_update;
+
+type Result = std::result::Result<(), String>;
+type Orbit<'a> = State<'a, Arc<Hub>>;
+
+#[tauri::command]
+pub async fn snapshot(hub: Orbit<'_>) -> std::result::Result<Snapshot, String> {
+    Ok(hub.snapshot().await)
+}
+
+#[tauri::command]
+pub async fn check(hub: Orbit<'_>) -> Result {
+    hub.check().await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn install(hub: Orbit<'_>, id: String) -> Result {
+    hub.ready().await;
+    hub.install(&id)
+}
+
+#[tauri::command]
+pub async fn update_all(hub: Orbit<'_>) -> Result {
+    hub.ready().await;
+    hub.update_all()
+}
+
+#[tauri::command]
+pub async fn cancel(hub: Orbit<'_>, id: String) -> Result {
+    hub.cancel(&id)
+}
+
+#[tauri::command]
+pub async fn open(hub: Orbit<'_>, id: String) -> Result {
+    hub.open(&id).await
+}
+
+#[tauri::command]
+pub async fn remove(hub: Orbit<'_>, id: String) -> Result {
+    hub.change(&id, false).await
+}
+
+#[tauri::command]
+pub async fn rollback(hub: Orbit<'_>, id: String) -> Result {
+    hub.change(&id, true).await
+}
+
+#[tauri::command]
+pub async fn set_setting(hub: Orbit<'_>, key: String, value: bool) -> Result {
+    hub.set_setting(&key, value)
+}
+
+#[tauri::command]
+pub async fn notes(hub: Orbit<'_>, id: String) -> std::result::Result<Vec<Release>, String> {
+    hub.notes(&id).await
+}
+
+#[tauri::command]
+pub async fn update_self(hub: Orbit<'_>) -> Result {
+    self_update::install(&hub).await
+}

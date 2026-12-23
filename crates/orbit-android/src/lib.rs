@@ -26,6 +26,19 @@ mod mobile {
         pub installed: bool,
         pub version_name: String,
         pub version_code: u64,
+        /// SHA-256 of its signing certificate, empty when there is not exactly one.
+        pub cert_sha256: String,
+    }
+
+    #[derive(Deserialize)]
+    struct Network {
+        metered: bool,
+    }
+
+    #[derive(Serialize)]
+    struct Note<'a> {
+        title: &'a str,
+        body: &'a str,
     }
 
     /// An APK to install, and what it has to be.
@@ -90,6 +103,19 @@ mod mobile {
                     label,
                 },
             )
+        }
+
+        /// Whether the connection counts against a quota, such as mobile data.
+        pub fn metered(&self) -> Result<bool, String> {
+            self.0
+                .run_mobile_plugin::<Network>("metered", ())
+                .map(|n| n.metered)
+                .map_err(sentence)
+        }
+
+        /// One silent notification.
+        pub fn notify(&self, title: &str, body: &str) -> Result<(), String> {
+            self.run("notify", Note { title, body })
         }
 
         fn run(&self, command: &str, args: impl Serialize) -> Result<(), String> {

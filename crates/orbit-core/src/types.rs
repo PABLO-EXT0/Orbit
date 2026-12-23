@@ -14,6 +14,8 @@ pub struct Snapshot {
     pub settings: Settings,
     pub apps: Vec<App>,
     pub log: Vec<LogEntry>,
+    /// A newer Orbit, if one is out.
+    pub orbit_update: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +74,10 @@ pub struct App {
     pub releases: Vec<Release>,
     /// What happened and what to do, set when `status` is `fail`.
     pub error: Option<String>,
+    /// Installed by the system's package manager: Orbit can only open it.
+    pub system: bool,
+    /// There is a version to go back to.
+    pub has_previous: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,9 +180,12 @@ mod tests {
                 "newest": "1.3.4",
                 "size": 33163768,
                 "releases": [{"version": "1.3.4", "date": "2026-12-22", "notes": ["A new look."]}],
-                "error": null
+                "error": null,
+                "system": false,
+                "has_previous": true
             }],
-            "log": [{"id": "grabbit", "version": "1.6.9", "at": 1797900000}]
+            "log": [{"id": "grabbit", "version": "1.6.9", "at": 1797900000}],
+            "orbit_update": null
         }));
     }
 
