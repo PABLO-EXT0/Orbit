@@ -1,4 +1,4 @@
-//! Orbit's own updates, from `orbit-channel`: the Tauri updater on a PC, and on
+//! Orbit's own updates, from the locked `feed` branch: the Tauri updater on a PC, and on
 //! Android the same download, checks and installer as the other apps.
 
 use std::sync::Arc;
@@ -6,6 +6,11 @@ use std::sync::Arc;
 use crate::jobs::Hub;
 
 pub const REPO: &str = "PABLO-EXT0/Orbit";
+
+/// The signed app list, beside `latest.json` on the `feed` branch.
+pub fn catalog_url() -> String {
+    orbit_core::feeds::feed_branch_file(REPO, "catalog.json")
+}
 
 #[cfg(not(target_os = "android"))]
 mod system {
@@ -88,9 +93,7 @@ mod system {
             repo: REPO.into(),
             tag: r"^orbit-v(\d+\.\d+\.\d+)$".into(),
             feed: Feed::Tauri {
-                url: format!(
-                    "https://github.com/{REPO}/releases/download/orbit-channel/latest.json"
-                ),
+                url: feeds::feed_branch_url(REPO),
                 minisign: own_key(&handle).ok_or("Orbit has no key to check updates with.")?,
             },
             platforms: [(Platform::Android, spec)].into(),
@@ -153,5 +156,18 @@ mod tests {
         assert!(!super::system::names_version(&signature, "9.0.0"));
         assert!(!super::system::names_version(&signature, "0.1"));
         assert!(!super::system::names_version("nonsense", "0.1.1"));
+    }
+}
+
+#[cfg(test)]
+mod feed_tests {
+    #[test]
+    fn the_updater_reads_the_locked_feed_branch() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        assert_eq!(
+            config["plugins"]["updater"]["endpoints"],
+            serde_json::json!([orbit_core::feeds::feed_branch_url(super::REPO)])
+        );
     }
 }

@@ -102,7 +102,12 @@ pub fn url_in_repo(url: &str, repo: &str) -> bool {
 /// The one address outside GitHub's releases that a feed may have: `latest.json`
 /// on the repository's own `feed` branch, which only its release workflow writes.
 pub fn feed_branch_url(repo: &str) -> String {
-    format!("https://raw.githubusercontent.com/{repo}/refs/heads/feed/latest.json")
+    feed_branch_file(repo, "latest.json")
+}
+
+/// A file on that branch. Orbit keeps its signed app list there too.
+pub fn feed_branch_file(repo: &str, name: &str) -> String {
+    format!("https://raw.githubusercontent.com/{repo}/refs/heads/feed/{name}")
 }
 
 fn date_of(text: &str) -> Option<String> {
@@ -378,7 +383,8 @@ impl Net {
 
 impl Source for Net {
     async fn small(&self, repo: &str, url: &str, max: usize) -> Result<Vec<u8>, FeedError> {
-        let policy = if url == feed_branch_url(repo) {
+        // The policy refuses anything that leaves the branch, redirects included.
+        let policy = if url.starts_with(&feed_branch_file(repo, "")) {
             Policy::feed_branch(repo)?
         } else {
             Policy::github(repo)?

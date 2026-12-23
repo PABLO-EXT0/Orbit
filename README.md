@@ -45,3 +45,5 @@ Android is built by the checks on GitHub.
 | `backend/` | The app list and real feed samples |
 | `mockup/` | The design reference |
 | `tools/` | Checks the live feeds against the app list |
+| `scripts/` | What the release workflow runs, and its tests |
+| `docs/` | [Releasing and update feeds](docs/RELEASE.md) |

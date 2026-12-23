@@ -270,15 +270,12 @@ impl Hub {
 
     // ------------------------------------------------------------ checking
 
-    /// A newer signed app list from `orbit-channel`, if there is one.
+    /// A newer signed app list from the `feed` branch, if there is one.
     async fn refresh_catalog(&self) {
         let Some(key) = own_key(&self.handle) else {
             return;
         };
-        let url = format!(
-            "https://github.com/{}/releases/download/orbit-channel/catalog.json",
-            self_update::REPO
-        );
+        let url = self_update::catalog_url();
         let get =
             |url: String| async move { self.net.small(self_update::REPO, &url, 256 * 1024).await };
         let (Ok(bytes), Ok(signature)) = (get(url.clone()).await, get(format!("{url}.sig")).await)
