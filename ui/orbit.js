@@ -1,12 +1,23 @@
 /* Orbit: your device is in the middle. Installed apps circle close to it, the others drift further out. Drag to spin. */
 const Home = (() => {
   const TURN = Math.PI * 2;
-  // Everything is a share of the window, so the scene fits any size. Numbers were drawn at 1180x730 and 390x800.
+  // Five apps or more get smaller worlds (orbit.css, .many), so they all fit
+  const many = s => s.snap.apps.length > 4;
+  // What the phone rings may use: below the headline, above the tabs. Both grow with the text.
+  const room = s => [s.hud.offsetTop + s.hud.offsetHeight + 12, s.el.clientHeight - s.nav.offsetHeight - 4];
   function layout(s) {
-    const W = s.el.clientWidth, H = s.el.clientHeight;
-    return s.layout === 'pc'
-      ? { W, H, k: Math.min(W / 1180, H / 730), cx: W * .631, cy: H * .473, near: [W * .2246, H * .2164], far: [W * .2966, H * .3233], at: [W * .288, H * .466, 2.45], spin: .035 }
-      : { W, H, k: Math.min(W / 390, H / 800), cx: W * .5, cy: H * .525, near: [W * .3026, H * .21], far: [W * .3333, H * .2675], at: [W * .5, 178, 2.05], spin: .03 };
+    const W = s.el.clientWidth, H = s.el.clientHeight, m = many(s);
+    if (s.layout === 'pc') { // shares of the window, drawn at 1180x730
+      const k = Math.min(W / 1180, H / 730);
+      const tight = m && W < 1100; // the headline takes more of a narrow window
+      return { W, H, k, cx: W * (tight ? .65 : .631), cy: H * (m ? .48 : .473), near: [W * (tight ? .215 : .2246), H * (m ? .25 : .2164)], far: [W * (tight ? .287 : m ? .308 : .2966), H * (m ? .35 : .3233)], at: [W * .288, H * .466, 2.45 * (m ? 1.25 : 1)], spin: .035 };
+    }
+    // One size for both directions, and a ring at most a third taller than it is wide
+    const [top, bottom] = room(s), unit = m ? 100 : 130;
+    const k = Math.min(1.2, W / 360, (bottom - top) / 500), above = unit * .33 * k, below = unit * .44 * k + 46;
+    const free = bottom - top - above - below, rx = Math.min(W * .325, W / 2 - 54 * k), ry = Math.max(0, Math.min(rx * 1.35, free / 2));
+    return { W, H, k, top, bottom, cx: W / 2, cy: top + above + free / 2, near: [rx * .93, ry * .93], far: [rx, ry],
+      at: [W / 2, Math.min(178, H * .23), 2.05 * Math.min(W / 390, H / 800) * 130 / unit], spin: .03 };
   }
   // Neighbours in the list sit apart on the ring; works for any number of apps
   const slot = (i, n) => n % 2 ? i * 2 % n : i;
@@ -67,7 +78,10 @@ const Home = (() => {
       w.el.inert = s.el.dataset.view !== 'home' && s.app !== app.id;
     }
     for (const [id, w] of s.o.worlds) if (!seen.has(id)) { w.el.remove(); s.o.worlds.delete(id); }
-    if (!s.L) backdrop(s);
+    // a longer headline or another app moves the rings
+    const resized = s.el.classList.toggle('many', many(s)) !== !!s.o.many;
+    s.o.many = many(s);
+    if (!s.L || resized || (s.layout === 'phone' && room(s).join() !== [s.L.top, s.L.bottom].join())) backdrop(s);
     place(s, REDUCED.matches ? 1 : 0);
   }
   function place(s, k) {
