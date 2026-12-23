@@ -24,6 +24,8 @@ time = { version = "0.3", features = ["formatting", "parsing", "serde-well-known
 fs4 = "0.13"
 
 [dev-dependencies]
+# Makes minisign signatures in the tests
+blake2 = "0.10"
 tempfile.workspace = true
 # A local test server
 tokio = { workspace = true, features = ["net"] }
