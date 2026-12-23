@@ -11,7 +11,16 @@ use sha2::Sha256;
 
 fn backend(name: &str) -> Vec<u8> {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../backend");
-    std::fs::read(root.join(name)).unwrap()
+    let bytes = std::fs::read(root.join(name)).unwrap();
+    // Git on Windows may check text out with CRLF, and the signatures cover LF.
+    // No sample has a CRLF of its own.
+    let mut out = Vec::with_capacity(bytes.len());
+    for (i, byte) in bytes.iter().enumerate() {
+        if !(*byte == b'\r' && bytes.get(i + 1) == Some(&b'\n')) {
+            out.push(*byte);
+        }
+    }
+    out
 }
 
 fn feed(app: &str) -> Value {
