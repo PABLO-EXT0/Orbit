@@ -69,7 +69,7 @@ pub fn install(
         ));
     }
     let before = installed(app)?;
-    run_package(app, file)?;
+    run_package(app, file, version)?;
 
     // The app is installed now; failing to keep a copy only costs the rollback.
     if let Ok(cache) = cache_dir(&app.id) {
@@ -117,7 +117,14 @@ pub fn rollback(app: &CatalogApp) -> Result<(), String> {
             app.name
         ));
     }
-    run_package(app, &cache.join("previous").join("package"))?;
+    let previous = cache.join("previous");
+    let version = fs::read_to_string(previous.join("version")).map_err(|e| {
+        format!(
+            "The kept copy of {} cannot be read ({e}). Install it again from Orbit.",
+            app.name
+        )
+    })?;
+    run_package(app, &previous.join("package"), &version)?;
     // The old version is the current one now. Failing here only leaves a stale copy.
     let _ = restore(&cache);
     Ok(())
@@ -137,7 +144,7 @@ fn kind(app: &CatalogApp) -> Result<InstallKind, String> {
     }
 }
 
-fn run_package(app: &CatalogApp, file: &Path) -> Result<(), String> {
+fn run_package(app: &CatalogApp, file: &Path, version: &str) -> Result<(), String> {
     let kind = kind(app)?;
     if installed(app)?.is_some_and(|i| i.managed_by_system) {
         return Err(for_all_users(&app.name));
@@ -150,7 +157,7 @@ fn run_package(app: &CatalogApp, file: &Path) -> Result<(), String> {
         )
     })?;
     match kind {
-        InstallKind::GrabbitZip => install_grabbit(file, work.path()),
+        InstallKind::GrabbitZip => install_grabbit(file, work.path(), version),
         _ => {
             // Inno closes the app itself; a silent NSIS installer would kill it.
             if kind == InstallKind::Nsis {
@@ -445,7 +452,7 @@ fn extension_ids(origins: &str) -> Vec<&str> {
         .collect()
 }
 
-fn install_grabbit(zip: &Path, work: &Path) -> Result<(), String> {
+fn install_grabbit(zip: &Path, work: &Path, version: &str) -> Result<(), String> {
     let root = grabbit_root()?;
     grabbit_closed(&root)?;
     // Read before the script replaces the folder that holds it.
@@ -458,6 +465,12 @@ fn install_grabbit(zip: &Path, work: &Path) -> Result<(), String> {
         .map_err(|e| {
             format!("Grabbit's download could not be unpacked ({e}). Free some disk space and try again.")
         })?;
+    // The signed checksum list does not say which release it is from.
+    if grabbit_version(&work.join(r"app\Grabbit.exe")).as_deref() != Some(version) {
+        return Err(format!(
+            "The Grabbit download does not hold version {version}. Try again later."
+        ));
+    }
     let script = work.join("install_windows.ps1");
     if !script.is_file() {
         return Err(

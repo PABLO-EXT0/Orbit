@@ -15,7 +15,7 @@ The version is one more than what the feed serves, or `0.1.0` when there is no f
 
 After approval, `publish`:
 
-1. Signs the APK and checks its package name (`space.vortexmc.orbit`) and version.
+1. Signs the APK and checks its package name (`space.vortexmc.orbit`) and version. It prints the signing certificate but does not compare it yet (see TODO below).
 2. Signs the AppImage, setup, APK and `catalog.json` with the updater key, and stops if that key is not the one in `tauri.conf.json`.
 3. Creates the release `orbit-v<version>` (marked latest).
 4. Creates or updates the prerelease `orbit-channel` with `latest.json`, `catalog.json` and `catalog.json.sig`.
@@ -51,6 +51,12 @@ The public key is in `src-tauri/tauri.conf.json` under `plugins.updater` and aga
 ## If publish fails half way
 
 If `orbit-v<version>` was created but `orbit-channel` was not updated, delete that release **and its tag**, then start a new run. A new run would otherwise pick the same version and stop because it exists.
+
+If a run stops with "orbit-channel exists but has no latest.json", an upload failed after the old file was removed. Upload `latest.json` from the newest good `orbit-v<version>` release to `orbit-channel` again. If there is no good release yet, delete the `orbit-channel` release and its tag. Do not work around the check: the version would start again at `0.1.0`.
+
+## TODO: pin the APK certificate
+
+The certificate of Orbit's Android keystore is not recorded anywhere in the repository, so `publish` cannot yet tell a wrong keystore from the right one. After the keystore exists, take its SHA-256 (`keytool -list -v -keystore <file>`, or the `apksigner verify --print-certs` lines in a publish log), and make `release.yml` compare against it and stop on a difference.
 
 ## Check the workflow locally
 

@@ -39,9 +39,9 @@ tools/check_feeds.py   checks every live feed against the catalog; runs daily in
 ```
 
 ### Between the interface and Rust
-Commands: `snapshot()`, `check()`, `install(id)`, `update_all()`, `cancel(id)`, `open(id)`, `remove(id)`, `rollback(id)` (PC), `set_setting(key, value)`, `notes(id)`.
+Commands: `snapshot()`, `check()`, `install(id)`, `update_all()`, `cancel(id)`, `open(id)`, `remove(id)`, `rollback(id)` (PC), `set_setting(key, value)`, `notes(id)`, `update_self()`.
 Events: `state` (whole snapshot, after a change), `progress {id, step, done, total}` (at most 10 a second).
-Snapshot: `{device, online, checked_at, orbit_version, settings, apps:[{id, status, installed, newest, size, releases:[{version, date, notes[]}], error}], log:[{id, version, at}]}`.
+Snapshot: `{device, online, checked_at, orbit_version, settings, apps:[{id, status, installed, newest, size, releases:[{version, date, notes[]}], error, system, has_previous}], log:[{id, version, at}], orbit_update}`.
 The interface never receives a path or a URL to run, and never sends one: only app ids from the catalog.
 
 ## Backend
@@ -90,6 +90,7 @@ To `<data>/downloads/<sha or version>.part`, resumed with Range + If-Range, one 
 - To confirm on the CI Windows machine: the NSIS uninstall key and the silent flags.
 
 ### Android
+- Permissions also include `ACCESS_NETWORK_STATE` (Wi-Fi only) and `POST_NOTIFICATIONS` (the update notification).
 - `PackageInstaller` sessions with `REQUEST_INSTALL_PACKAGES` and `<queries>` for the catalog's packages. Grabbit's `InstallReceiver.kt` is a working example. A new app from the remote catalog that is missing from `<queries>` can be installed but its state cannot be read, so new Android apps need a Orbit update.
 - Before committing a session, compare package name, version code and certificate with the catalog and the installed app. A different certificate means "Remove the old copy first", with the warning that its data goes too.
 - Android asks for each install. Later updates may go through without asking; check the exact rule when building. Do not claim update ownership, so the apps' own updaters keep working.

@@ -24,8 +24,10 @@ pub struct Store {
     pub settings: Settings,
     /// Newest first.
     pub log: Vec<LogEntry>,
-    /// The newest version seen per app. Anything older is refused.
+    /// The newest version installed and verified per app. Anything older is refused.
     pub seen: BTreeMap<String, String>,
+    /// The version the person rolled back from, which is not installed on its own.
+    pub skipped: BTreeMap<String, String>,
     /// What the last good check found. Only for showing: an install reads the feed again.
     pub latest: BTreeMap<String, FeedRelease>,
     pub history: BTreeMap<String, History>,
@@ -56,34 +58,44 @@ impl Store {
         std::fs::rename(temporary, path)
     }
 
-    /// Takes a release that a check has read.
+    /// Takes a release that a check has read. It proves nothing about the version yet:
+    /// some feeds are not signed, so [`Store::seen`] waits for the install.
     pub fn found(&mut self, app: &CatalogApp, release: FeedRelease) {
-        let newer = self
-            .seen
-            .get(&app.id)
-            .is_none_or(|seen| feeds::compare(&app.feed, &release.version, seen).is_gt());
-        if newer {
-            self.seen.insert(app.id.clone(), release.version.clone());
-        }
         self.latest.insert(app.id.clone(), release);
     }
 
-    /// A claimed version turned out to be false: forget it, so the real one is not refused.
+    /// A claimed version turned out to be false: forget what the feed said.
     pub fn distrust(&mut self, id: &str) {
-        self.seen.remove(id);
         self.latest.remove(id);
     }
 
-    pub fn installed_now(&mut self, id: &str, version: &str, at: i64) {
+    /// `version` was installed and verified.
+    pub fn installed_now(&mut self, app: &CatalogApp, version: &str, at: i64) {
+        let newer = self
+            .seen
+            .get(&app.id)
+            .is_none_or(|seen| feeds::compare(&app.feed, version, seen).is_gt());
+        if newer {
+            self.seen.insert(app.id.clone(), version.into());
+        }
         self.log.insert(
             0,
             LogEntry {
-                id: id.into(),
+                id: app.id.clone(),
                 version: version.into(),
                 at,
             },
         );
         self.log.truncate(LOG);
+    }
+
+    pub fn rolled_back(&mut self, id: &str, from: String) {
+        self.skipped.insert(id.into(), from);
+    }
+
+    /// Whether an update to `version` must not start on its own.
+    pub fn skips(&self, id: &str, version: Option<&str>) -> bool {
+        version.is_some() && self.skipped.get(id).map(String::as_str) == version
     }
 
     /// The version of an installed file, from the digests of the releases.
@@ -237,26 +249,48 @@ mod tests {
     }
 
     #[test]
-    fn seen_only_goes_up_until_distrusted() {
+    fn only_a_verified_install_counts_as_seen() {
         let catalog = Catalog::builtin();
         let app = catalog.app("cueform").unwrap();
         let mut store = Store::default();
-        store.found(app, release("2.0.0"));
-        store.found(app, release("1.0.0"));
-        assert_eq!(store.seen["cueform"], "2.0.0");
+        // A bogus feed must not block the real releases.
+        store.found(app, release("99.0.0"));
+        assert!(store.seen.is_empty());
         store.distrust("cueform");
-        assert!(store.seen.is_empty() && store.latest.is_empty());
+        assert!(store.latest.is_empty());
+        store.installed_now(app, "2.0.0", 1);
+        store.installed_now(app, "1.0.0", 2);
+        store.distrust("cueform");
+        assert_eq!(store.seen["cueform"], "2.0.0");
+    }
+
+    #[test]
+    fn a_rolled_back_version_is_skipped() {
+        let mut store = Store::default();
+        assert!(!store.skips("cueform", None));
+        assert!(!store.skips("cueform", Some("1.2.0")));
+        store.rolled_back("cueform", "1.2.0".into());
+        // Kept between starts.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        store.save(&path).unwrap();
+        let store = Store::load(&path);
+        assert!(store.skips("cueform", Some("1.2.0")));
+        assert!(!store.skips("cueform", Some("1.3.0")));
+        assert!(!store.skips("vidsize", Some("1.2.0")));
     }
 
     #[test]
     fn saved_and_loaded() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("new/state.json");
+        let catalog = Catalog::builtin();
+        let app = catalog.app("cueform").unwrap();
         assert!(Store::load(&path).settings.check);
         let mut store = Store::default();
         store.settings.auto = true;
         for n in 0..30 {
-            store.installed_now("a", "1.0", n);
+            store.installed_now(app, "1.0", n);
         }
         store.save(&path).unwrap();
         let back = Store::load(&path);

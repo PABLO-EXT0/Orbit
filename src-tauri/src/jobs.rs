@@ -388,6 +388,8 @@ impl Hub {
             Self::updates(&data)
                 .into_iter()
                 .filter(|a| a.status == Status::Update)
+                // Not what the person has just gone back from.
+                .filter(|a| !data.store.skips(&a.id, a.newest.as_deref()))
                 .filter(|a| !settings.ask || a.size.is_some_and(|s| s <= BIG))
                 // VortexMC's silent installer closes the app and starts it again.
                 .filter(|a| {
@@ -561,7 +563,7 @@ impl Hub {
                 ));
             }
         }
-        data.store.installed_now(&app.id, &version, now());
+        data.store.installed_now(app, &version, now());
         Ok(())
     }
 
@@ -613,7 +615,7 @@ impl Hub {
         release: &FeedRelease,
         key: Option<&str>,
     ) -> Result<PathBuf, FeedError> {
-        let proof = Proof::of(&release.file, key)?;
+        let proof = Proof::for_release(release, key)?;
         let policy = Policy::github(&app.repo)?;
         let job = Job {
             url: &release.file.url,
@@ -668,11 +670,14 @@ impl Hub {
     /// Removes the app, or puts its previous version back.
     pub async fn change(&self, id: &str, rollback: bool) -> Result<(), String> {
         let (app, _) = self.app(id)?;
+        let left;
         {
             let mut data = self.data();
             if data.jobs.contains_key(id) {
                 return Err(format!("Orbit is still working on {}.", app.name));
             }
+            let view = Self::view(&data, &app);
+            left = view.installed.or(view.newest);
             data.jobs.insert(id.into(), None);
         }
         self.emit();
@@ -695,6 +700,10 @@ impl Hub {
             data.jobs.remove(id);
             if result.is_ok() {
                 data.errors.remove(id);
+                if let Some(version) = left.filter(|_| rollback) {
+                    data.store.rolled_back(id, version);
+                    self.save(&data);
+                }
             }
         }
         self.emit();

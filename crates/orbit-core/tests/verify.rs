@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use blake2::{Blake2b512, Digest};
 use ed25519_dalek::{Signer, SigningKey};
+use orbit_core::types::{FeedRelease, ReleaseFile};
 use orbit_core::verify::{self, Proof, VerifyError};
 use serde_json::Value;
 use sha2::Sha256;
@@ -81,12 +82,15 @@ fn grabbit_list_signature() {
 
 /// `(public key, signature)` in Tauri's form.
 fn minisign(seed: u8, data: &[u8]) -> (String, String) {
+    signed(seed, data, "timestamp:1\tfile:app")
+}
+
+fn signed(seed: u8, data: &[u8], comment: &str) -> (String, String) {
     let secret = SigningKey::from_bytes(&[seed; 32]);
     let id = [seed; 8];
     let public = [b"Ed".as_slice(), &id, secret.verifying_key().as_bytes()].concat();
     let public = format!("untrusted comment: key\n{}\n", STANDARD.encode(public));
     let signature = secret.sign(&Blake2b512::digest(data)).to_bytes();
-    let comment = "timestamp:1\tfile:app";
     let global = secret.sign(&[&signature[..], comment.as_bytes()].concat());
     let text = format!(
         "untrusted comment: sig\n{}\ntrusted comment: {comment}\n{}\n",
@@ -140,6 +144,73 @@ fn files() {
     ));
     assert!(Proof::new(Some(&sha), Some(&signature), None).is_err());
     assert!(Proof::new(Some("abc"), None, None).is_err());
+}
+
+#[test]
+fn a_signature_is_bound_to_file_and_version() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("download");
+    std::fs::write(&path, b"old installer").unwrap();
+    let (key, signature) = signed(
+        1,
+        b"old installer",
+        "timestamp:1\tfile:App_1.0.10_x64-setup.exe",
+    );
+    let check = |version: &str, name: &str| {
+        let release = FeedRelease {
+            version: version.into(),
+            date: None,
+            notes: Vec::new(),
+            file: ReleaseFile {
+                url: format!("https://github.com/o/a/releases/download/v{version}/{name}"),
+                size: None,
+                sha256: None,
+                signature: Some(signature.clone()),
+            },
+        };
+        Proof::for_release(&release, Some(&key))
+            .unwrap()
+            .check_file(&path)
+    };
+    check("1.0.10", "App_1.0.10_x64-setup.exe").unwrap();
+    for (version, name) in [
+        // Advertised as new, under its own name or a new one.
+        ("2.0.0", "App_1.0.10_x64-setup.exe"),
+        ("2.0.0", "App_2.0.0_x64-setup.exe"),
+        // Part of a number is not the version.
+        ("1.0.1", "App_1.0.10_x64-setup.exe"),
+        ("0.10", "App_1.0.10_x64-setup.exe"),
+    ] {
+        assert!(
+            matches!(check(version, name), Err(VerifyError::OtherFile)),
+            "{version} {name}"
+        );
+    }
+}
+
+#[test]
+fn the_real_signed_names_carry_the_version() {
+    let mut signed = 0;
+    for app in ["cueform", "vidsize"] {
+        let latest: Value =
+            serde_json::from_slice(&backend(&format!("samples/{app}-latest.json"))).unwrap();
+        let version = latest["version"].as_str().unwrap();
+        for platform in latest["platforms"].as_object().unwrap().values() {
+            let signature = platform["signature"].as_str().unwrap();
+            if signature.is_empty() {
+                continue;
+            }
+            let text = String::from_utf8(STANDARD.decode(signature).unwrap()).unwrap();
+            let comment = text
+                .lines()
+                .find_map(|l| l.strip_prefix("trusted comment: "))
+                .unwrap();
+            let url = platform["url"].as_str().unwrap();
+            assert!(verify::names(comment, url, version), "{comment} {url}");
+            signed += 1;
+        }
+    }
+    assert_eq!(signed, 5);
 }
 
 #[test]

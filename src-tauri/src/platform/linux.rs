@@ -803,7 +803,8 @@ impl Linux {
             return Err("The Grabbit download is incomplete. Try the update again later.".into());
         }
         let found = self.grabbit_version(&build.join("grabbit"))?;
-        if found.as_deref().is_some_and(|found| found != version) {
+        // The signed checksum list does not say which release it is from.
+        if found.as_deref() != Some(version) {
             return Err(format!(
                 "The Grabbit download holds another version than {version}. Try again later."
             ));
@@ -843,7 +844,14 @@ impl Linux {
         };
         if let Some(problem) = problem {
             if had {
-                self.restore_grabbit(&backup)?;
+                if let Err(error) = self.restore_grabbit(&backup) {
+                    // The only copy of the old Grabbit: do not delete it with the rest.
+                    let kept = work.keep().join("backup");
+                    return Err(format!(
+                        "Grabbit's installer failed ({problem}) and the old version could not be put back. {error} What was not restored is kept in {}.",
+                        kept.display()
+                    ));
+                }
             } else {
                 for part in GRABBIT_PARTS {
                     delete(&self.grabbit_data().join(part))?;

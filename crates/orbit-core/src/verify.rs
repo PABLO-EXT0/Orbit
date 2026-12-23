@@ -11,7 +11,7 @@ use std::path::Path;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use sha2::{Digest, Sha256};
 
-use crate::types::ReleaseFile;
+use crate::types::{FeedRelease, ReleaseFile};
 
 #[derive(Debug, thiserror::Error)]
 pub enum VerifyError {
@@ -23,6 +23,8 @@ pub enum VerifyError {
     BadSignature,
     #[error("the checksum is wrong or cannot be read")]
     BadSha256,
+    #[error("the signature is for another file or version")]
+    OtherFile,
     #[error("cannot read the file: {0}")]
     Io(#[from] io::Error),
 }
@@ -79,6 +81,24 @@ pub fn rsa_sha256(
         .map_err(|_| VerifyError::BadSignature)
 }
 
+/// Whether a minisign trusted comment is about the file at `url` and about `version`:
+/// its `file:` is the URL's file name, and that name has the version between `_` or `-`.
+/// The comment means nothing until the signature it belongs to is verified.
+pub fn names(comment: &str, url: &str, version: &str) -> bool {
+    let name = url.rsplit('/').next().unwrap_or_default();
+    let apart = |c: Option<char>| matches!(c, Some('_' | '-'));
+    comment
+        .split('\t')
+        .find_map(|field| field.strip_prefix("file:"))
+        .is_some_and(|file| {
+            file == name
+                && file.match_indices(version).any(|(at, _)| {
+                    apart(file[..at].chars().next_back())
+                        && apart(file[at + version.len()..].chars().next())
+                })
+        })
+}
+
 /// The sha256 that a `SHA256SUMS` list gives for exactly this file name.
 /// Call [`rsa_sha256`] on the list first. A name listed twice gives `None`.
 pub fn sum_for(list: &str, name: &str) -> Option<String> {
@@ -112,6 +132,8 @@ fn parse_sha256(hex: &str) -> Option<[u8; 32]> {
 pub struct Proof {
     sha256: Option<[u8; 32]>,
     minisign: Option<(minisign_verify::PublicKey, String)>,
+    /// URL and version that the signed file name has to carry.
+    release: Option<(String, String)>,
 }
 
 impl Proof {
@@ -143,7 +165,11 @@ impl Proof {
         if sha256.is_none() && minisign.is_none() {
             return Err(VerifyError::NoProof);
         }
-        Ok(Self { sha256, minisign })
+        Ok(Self {
+            sha256,
+            minisign,
+            release: None,
+        })
     }
 
     /// The proof for one file of a feed; the key is the catalog's `minisign`, if any.
@@ -153,6 +179,18 @@ impl Proof {
             file.signature.as_deref(),
             minisign_key,
         )
+    }
+
+    /// [`Proof::of`] a release. A minisign signature does not cover the feed, so what
+    /// it signed must also [name](names) this URL and version: otherwise an old signed
+    /// installer could be offered as a new one.
+    pub fn for_release(
+        release: &FeedRelease,
+        minisign_key: Option<&str>,
+    ) -> Result<Self, VerifyError> {
+        let mut proof = Self::of(&release.file, minisign_key)?;
+        proof.release = Some((release.file.url.clone(), release.version.clone()));
+        Ok(proof)
     }
 
     /// Reads the file once, in pieces. Blocking.
@@ -193,6 +231,12 @@ impl Proof {
         }
         if let Some(mut stream) = stream {
             stream.finalize().map_err(|_| VerifyError::BadSignature)?;
+        }
+        // Only now is the trusted comment known to be the signer's.
+        if let (Some((_, signed)), Some((url, version))) = (&signature, &self.release) {
+            if !names(signed.trusted_comment(), url, version) {
+                return Err(VerifyError::OtherFile);
+            }
         }
         Ok(())
     }

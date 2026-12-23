@@ -30,6 +30,8 @@ jobs:
 
       - name: Compute release version and changelog
         id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # One more than what the update feed serves, so trial builds never use up a number.
@@ -43,6 +45,12 @@ jobs:
               VERSION="${CURRENT%.*}.$((10#${CURRENT##*.} + 1))"
               ;;
             404)
+              # A feed lost from an existing channel (a failed --clobber) is not a first release.
+              if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/orbit-channel" >/dev/null 2>"$RUNNER_TEMP/channel.err"; then
+                echo "orbit-channel exists but has no latest.json. See docs/UPDATER_SETUP.md." >&2
+                exit 1
+              fi
+              grep -q 'HTTP 404' "$RUNNER_TEMP/channel.err" || { cat "$RUNNER_TEMP/channel.err" >&2; exit 1; }
               VERSION=0.1.0
               ;;
             *)
@@ -160,14 +168,16 @@ jobs:
           chmod 0755 /tmp/orbit-appimage-repack/squashfs-root/AppRun
           chmod -R a+rX /tmp/orbit-appimage-repack/squashfs-root
 
-          APPIMAGETOOL=$(find "$HOME/.cache/tauri" -maxdepth 4 -type f \( -name "appimagetool*" -o -name "*appimagetool*" \) 2>/dev/null | head -n 1 || true)
-          if [ -z "$APPIMAGETOOL" ]; then
-            APPIMAGETOOL="/tmp/appimagetool-x86_64.AppImage"
-            curl -fsSL -o "$APPIMAGETOOL" "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
-          fi
+          APPIMAGETOOL=/tmp/appimagetool-x86_64.AppImage
+          curl -fsSL --retry 5 -o "$APPIMAGETOOL" "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage"
+          echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  $APPIMAGETOOL" | sha256sum -c -
           chmod +x "$APPIMAGETOOL"
 
-          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" --no-appstream /tmp/orbit-appimage-repack/squashfs-root "$ABS_APPIMAGE_PATH"
+          # Keep the runtime Tauri built with: otherwise appimagetool downloads an unpinned one.
+          OFFSET=$(env -u APPIMAGE_EXTRACT_AND_RUN "$ABS_APPIMAGE_PATH" --appimage-offset)
+          head -c "$OFFSET" "$ABS_APPIMAGE_PATH" > /tmp/orbit-appimage-runtime
+
+          ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$APPIMAGETOOL" --no-appstream --runtime-file /tmp/orbit-appimage-runtime /tmp/orbit-appimage-repack/squashfs-root "$ABS_APPIMAGE_PATH"
           rm -rf /tmp/orbit-appimage-repack
 
           mkdir -p dist-artifacts
@@ -395,7 +405,8 @@ jobs:
           mv "$SIGNED_APK" "$APK_PATH"
           rm -f "$ALIGNED_APK" "$KEYSTORE_PATH"
 
-          "$TOOLS/apksigner" verify "$APK_PATH"
+          # Prints the certificate. Not compared with a pinned value yet: see docs/UPDATER_SETUP.md.
+          "$TOOLS/apksigner" verify --print-certs "$APK_PATH"
           "$TOOLS/aapt2" dump badging "$APK_PATH" > "$RUNNER_TEMP/orbit-badging.txt"
           grep -F "package: name='space.vortexmc.orbit' " "$RUNNER_TEMP/orbit-badging.txt"
           grep -F "versionName='$RELEASE_VERSION'" "$RUNNER_TEMP/orbit-badging.txt"
@@ -443,7 +454,13 @@ jobs:
                 exit 1
               fi
               ;;
-            404) ;;
+            404)
+              if gh api "repos/${REPO}/releases/tags/${CHANNEL_TAG}" >/dev/null 2>"$RUNNER_TEMP/channel.err"; then
+                echo "${CHANNEL_TAG} exists but has no latest.json. See docs/UPDATER_SETUP.md." >&2
+                exit 1
+              fi
+              grep -q 'HTTP 404' "$RUNNER_TEMP/channel.err" || { cat "$RUNNER_TEMP/channel.err" >&2; exit 1; }
+              ;;
             *) echo "Could not read the update feed (HTTP $STATUS)" >&2; exit 1 ;;
           esac
 
