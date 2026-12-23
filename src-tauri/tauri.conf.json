@@ -34,5 +34,13 @@
       "icons/icon.ico",
       "icons/icon.png"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJFNjkyRkQ2QzYzQjFCMUQKUldRZEd6dkcxaTlwdnRxSDc3L3BKSThPdk1IaUo5QlUyQWtHellHVThYazZXU2JsU0dML3gwbEsK",
+      "endpoints": [
+        "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-channel/latest.json"
+      ]
+    }
   }
 }
