@@ -34,6 +34,12 @@ pub enum FeedError {
     Network(#[from] reqwest::Error),
     #[error("GitHub answered {0}")]
     Status(u16),
+    /// The API's limit for people who are not signed in: 60 requests an hour.
+    #[error("GitHub's limit of 60 requests an hour is reached")]
+    Limited {
+        /// Unix seconds when it starts again, if GitHub said.
+        reset: Option<i64>,
+    },
     #[error("the release information cannot be read: {0}")]
     Format(String),
     #[error("the proof that the release is genuine is bad or missing: {0}")]
@@ -44,6 +50,8 @@ pub enum FeedError {
     TooLarge,
     #[error("this app has no release for this device")]
     Platform,
+    #[error("this app has not been released yet")]
+    Unreleased,
     #[error("refused version {found}, which is older than {seen} seen before")]
     Older { found: String, seen: String },
 }
@@ -95,6 +103,17 @@ pub fn url_in_repo(url: &str, repo: &str) -> bool {
         && path.strip_prefix(&releases).is_some_and(|rest| {
             rest.starts_with("download/") || rest.starts_with("latest/download/")
         })
+}
+
+/// The one address outside GitHub's releases that a feed may have: `latest.json`
+/// on the repository's own `feed` branch, which only its release workflow writes.
+pub fn feed_branch_url(repo: &str) -> String {
+    feed_branch_file(repo, "latest.json")
+}
+
+/// A file on that branch. Orbit keeps its signed app list there too.
+pub fn feed_branch_file(repo: &str, name: &str) -> String {
+    format!("https://raw.githubusercontent.com/{repo}/refs/heads/feed/{name}")
 }
 
 fn date_of(text: &str) -> Option<String> {
@@ -370,7 +389,12 @@ impl Net {
 
 impl Source for Net {
     async fn small(&self, repo: &str, url: &str, max: usize) -> Result<Vec<u8>, FeedError> {
-        let policy = Policy::github(repo)?;
+        // The policy refuses anything that leaves the branch, redirects included.
+        let policy = if url.starts_with(&feed_branch_file(repo, "")) {
+            Policy::feed_branch(repo)?
+        } else {
+            Policy::github(repo)?
+        };
         Ok(self.files.get_small(url, &policy, max).await?)
     }
 
@@ -402,7 +426,17 @@ impl Source for Net {
         match response.status() {
             StatusCode::NOT_MODIFIED if etag.is_some() => return Ok(None),
             StatusCode::OK => {}
-            status => return Err(FeedError::Status(status.as_u16())),
+            status => {
+                let header = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
+                let spent = header("x-ratelimit-remaining") == Some("0");
+                return Err(match status {
+                    StatusCode::FORBIDDEN if spent => FeedError::Limited {
+                        reset: header("x-ratelimit-reset").and_then(|t| t.parse().ok()),
+                    },
+                    StatusCode::TOO_MANY_REQUESTS => FeedError::Limited { reset: None },
+                    _ => FeedError::Status(status.as_u16()),
+                });
+            }
         }
         let etag = response
             .headers()
@@ -439,7 +473,16 @@ pub async fn read(
             let signature = get(signature_url.clone()).await?;
             parse_vortexmc(app, platform, &feed, &signature)?
         }
-        Feed::Tauri { url, .. } => parse_tauri(app, platform, &get(url.clone()).await?)?,
+        Feed::Tauri { url, .. } => {
+            let feed = get(url.clone()).await.map_err(|error| match error {
+                // The branch is made by the first release.
+                FeedError::Fetch(DownloadError::Status(404)) if *url == feed_branch_url(repo) => {
+                    FeedError::Unreleased
+                }
+                other => other,
+            })?;
+            parse_tauri(app, platform, &feed)?
+        }
         Feed::Ledger { url } => parse_ledger(app, platform, &get(url.clone()).await?)?,
         Feed::Sums {
             url, signature_url, ..
@@ -500,8 +543,9 @@ pub async fn check_all<'a>(
 
 // ---------------------------------------------------------------- history
 
-/// The older releases of an app. Keep it between starts: with its ETag an
-/// unchanged answer does not count against GitHub's 60 calls an hour.
+/// The older releases of an app. Keep it between starts: its ETag spares the
+/// download of an unchanged answer, which still counts against GitHub's 60 calls
+/// an hour, as Orbit does not sign in.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct History {
     pub etag: Option<String>,
@@ -511,6 +555,15 @@ pub struct History {
     /// AppImage carries no version, so this is how an installed one is recognised.
     #[serde(default)]
     pub digests: BTreeMap<String, String>,
+}
+
+impl History {
+    /// Whether this already has `version`'s notes and file digests, so that
+    /// GitHub need not be asked again.
+    pub fn covers(&self, version: &str) -> bool {
+        self.releases.iter().any(|r| r.version == version)
+            && self.digests.values().any(|v| v == version)
+    }
 }
 
 #[derive(Deserialize)]

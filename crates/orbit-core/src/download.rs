@@ -59,6 +59,26 @@ pub struct Policy {
 impl Policy {
     /// The releases of one `owner/name` repository, plus redirects to GitHub's file hosts.
     pub fn github(repo: &str) -> Result<Self, DownloadError> {
+        Self::check_repo(repo)?;
+        Self::custom(
+            &[&format!("https://github.com/{repo}/releases/")],
+            &GITHUB_FILE_HOSTS,
+        )
+    }
+
+    /// The `feed` branch of one `owner/name` repository, without redirects. For
+    /// reading that feed only: files to install come from [`Policy::github`].
+    pub fn feed_branch(repo: &str) -> Result<Self, DownloadError> {
+        Self::check_repo(repo)?;
+        Self::custom(
+            &[&format!(
+                "https://raw.githubusercontent.com/{repo}/refs/heads/feed/"
+            )],
+            &[],
+        )
+    }
+
+    fn check_repo(repo: &str) -> Result<(), DownloadError> {
         let plain = |part: &str| {
             !part.is_empty()
                 && !part.starts_with('.')
@@ -67,10 +87,7 @@ impl Policy {
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
         };
         match repo.split_once('/') {
-            Some((owner, name)) if plain(owner) && plain(name) => Self::custom(
-                &[&format!("https://github.com/{repo}/releases/")],
-                &GITHUB_FILE_HOSTS,
-            ),
+            Some((owner, name)) if plain(owner) && plain(name) => Ok(()),
             _ => Err(DownloadError::Refused),
         }
     }

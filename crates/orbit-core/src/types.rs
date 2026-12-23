@@ -16,6 +16,28 @@ pub struct Snapshot {
     pub log: Vec<LogEntry>,
     /// A newer Orbit, if one is out.
     pub orbit_update: Option<String>,
+    /// A check is running.
+    pub checking: bool,
+}
+
+/// What `check()` returns: what one look at GitHub found. Apps are named.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckReport {
+    /// How many apps' newest releases were read.
+    pub checked: u32,
+    /// Apps with an update.
+    pub updates: Vec<String>,
+    /// Apps whose newest release could not be read.
+    pub failed: Vec<String>,
+    /// Nothing could be reached.
+    pub offline: bool,
+    /// The published app list could not be read.
+    pub list_failed: bool,
+    /// Older release notes could not be read.
+    pub notes_failed: bool,
+    /// GitHub's hourly limit was hit, and when it ends.
+    pub limited: bool,
+    pub limited_until: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -74,6 +96,10 @@ pub struct App {
     pub releases: Vec<Release>,
     /// What happened and what to do, set when `status` is `fail`.
     pub error: Option<String>,
+    /// A line for the app's page, such as that there is no release yet.
+    pub note: Option<String>,
+    /// Added to the question before removing.
+    pub remove_note: Option<String>,
     /// Installed by the system's package manager: Orbit can only open it.
     pub system: bool,
     /// There is a version to go back to.
@@ -181,11 +207,14 @@ mod tests {
                 "size": 33163768,
                 "releases": [{"version": "1.3.4", "date": "2026-12-22", "notes": ["A new look."]}],
                 "error": null,
+                "note": null,
+                "remove_note": null,
                 "system": false,
                 "has_previous": true
             }],
             "log": [{"id": "grabbit", "version": "1.6.9", "at": 1797900000}],
-            "orbit_update": null
+            "orbit_update": null,
+            "checking": false
         }));
     }
 

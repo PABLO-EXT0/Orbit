@@ -21,7 +21,12 @@ const DEMO_APPS = [
   ['vidsize', 'VidSize', '#ffc845', [214.7, 20.8], [
     ['0.1.10', '2026-12-22', ['Pause all and start all.', 'See the progress from every tab.', 'Delete the original once you confirm the new copy is good.']],
     ['0.1.9', '2026-12-22', ['AV1 works on phones without an AV1 chip.', 'The queue scrolls.']]]],
+  ['lastgig', 'Lastgig', '#e8503f', [85.6, 16.6], [
+    ['0.1.0', '2026-12-23', ['First release: see how much of the internet quota each app uses, and pause it.']]]],
+  ['boxcar', 'Boxcar', '#36b8d4', [null, null], []],
 ];
+/* Apps with no release yet, and the devices they will be for */
+const DEMO_UNRELEASED = { boxcar: ['pc'] };
 /* Two apps that could arrive with a newer catalog: Orbit has no artwork for them. */
 const DEMO_EXTRA = [
   ['sender', 'File sender', '#4fd1a5', [12.4, 8.1], [['0.2.0', '2026-12-20', ['Send a whole folder.']], ['0.1.0', '2026-12-01', ['First version.']]]],
@@ -38,11 +43,13 @@ function demoSnapshot(scenario, device, now = Date.now()) {
   const at = Math.floor(now / 1000), d = device === 'phone' ? 1 : 0;
   const have = DEMO_HAVE[scenario === 'offline' ? 'updates' : scenario] ?? DEMO_HAVE.updates;
   const apps = [...DEMO_APPS, ...(scenario === 'states' ? DEMO_EXTRA : [])].map(([id, name, color, sizes, rel]) => {
-    const h = have[device][id] ?? null, made = sizes[d] != null;
+    const h = have[device][id] ?? null, unreleased = DEMO_UNRELEASED[id]?.includes(device) ?? false, made = sizes[d] != null || unreleased;
     const status = !made ? 'none' : h === null ? 'absent' : typeof h === 'string' ? h : h > 0 ? 'update' : 'ok';
     const installed = !made || h === null || h === 'unknown' ? null : typeof h === 'number' ? rel[h][0] : rel[1]?.[0] ?? null;
     return {
-      id, name, color, status, installed, newest: rel[0][0], size: made ? Math.round(sizes[d] * 1e6) : null,
+      id, name, color, status, installed, newest: rel[0]?.[0] ?? null, size: sizes[d] != null ? Math.round(sizes[d] * 1e6) : null,
+      note: unreleased ? 'Not released yet.' : null,
+      remove_note: id !== 'lastgig' || !made ? null : device === 'pc' ? 'Its helper service stays installed. To remove it too, first use Setup, Remove helper inside Lastgig.' : null,
       releases: rel.map(([version, date, notes]) => ({ version, date, notes })),
       system: false, has_previous: status === 'update' && installed != null,
       error: status === 'fail' ? 'The download stopped half way. Check the internet and try again. Nothing was changed.' : null,
@@ -51,7 +58,7 @@ function demoSnapshot(scenario, device, now = Date.now()) {
   return {
     device, online: scenario !== 'offline', checked_at: scenario === 'offline' ? at - 7200 : at, orbit_version: DEMO_VERSION,
     settings: { check: true, ask: true, notify: true, auto: false, keep: false, wifi: true },
-    orbit_update: null, apps, log: scenario === 'first' ? [] : [{ id: device === 'pc' ? 'grabbit' : 'cueform', version: device === 'pc' ? '1.6.9' : '0.1.87', at: at - 86400 }],
+    orbit_update: null, checking: false, apps, log: scenario === 'first' ? [] : [{ id: device === 'pc' ? 'grabbit' : 'cueform', version: device === 'pc' ? '1.6.9' : '0.1.87', at: at - 86400 }],
   };
 }
 
@@ -78,7 +85,14 @@ function demoBackend(scenario, device) {
   }
   const commands = {
     snapshot: () => snap,
-    check: () => { if (snap.online) snap.checked_at = Math.floor(Date.now() / 1000); changed(); },
+    check: async () => {
+      snap.checking = true; changed();
+      await new Promise(done => setTimeout(done, 1500));
+      snap.checking = false;
+      if (snap.online) snap.checked_at = Math.floor(Date.now() / 1000);
+      changed();
+      return { checked: snap.online ? snap.apps.filter(a => a.status !== 'none' && a.newest).length : 0, updates: wants(snap).map(a => a.name), failed: [], offline: !snap.online, list_failed: false, notes_failed: false, limited: false, limited_until: null };
+    },
     install: ({ id }) => install(id),
     update_all: () => wants(snap).forEach(a => install(a.id)),
     cancel: ({ id }) => { stop(id); const a = find(id); a.status = idle(a); changed(); },
@@ -90,7 +104,7 @@ function demoBackend(scenario, device) {
     update_self: () => {},
   };
   return {
-    call: async (command, args = {}) => structuredClone(commands[command](args)),
+    call: async (command, args = {}) => structuredClone(await commands[command](args)),
     on: async (event, handler) => {
       handlers[event] = handler;
       // the busy app of ?demo=states stays half way, so it can be looked at

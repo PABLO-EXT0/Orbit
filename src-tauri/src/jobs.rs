@@ -1,7 +1,7 @@
 //! What Orbit knows and does: checks, and downloads and installs, one install at
 //! a time, with `state` and `progress` events.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -11,7 +11,9 @@ use orbit_core::catalog::{Catalog, CatalogApp, Feed, Platform};
 use orbit_core::download::{DownloadError, Downloader, Job, Policy};
 use orbit_core::feeds::{self, FeedError, Net, Source};
 use orbit_core::state::{self, Found, Store};
-use orbit_core::types::{App, Device, FeedRelease, Progress, Release, Snapshot, Status, Step};
+use orbit_core::types::{
+    App, CheckReport, Device, FeedRelease, Progress, Release, Snapshot, Status, Step,
+};
 use orbit_core::verify::{self, Proof};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
@@ -44,8 +46,14 @@ struct Data {
     jobs: BTreeMap<String, Option<oneshot::Sender<()>>>,
     errors: BTreeMap<String, String>,
     online: bool,
+    /// Apps in the list that have not had a first release.
+    unreleased: BTreeSet<String>,
     failed_at: Option<i64>,
     orbit_update: Option<String>,
+    /// A check is running.
+    checking: bool,
+    /// What the last check found.
+    report: CheckReport,
 }
 
 pub fn now() -> i64 {
@@ -58,6 +66,14 @@ pub fn now() -> i64 {
 pub fn own_key(handle: &AppHandle) -> Option<String> {
     let updater = handle.config().plugins.0.get("updater")?;
     updater.get("pubkey")?.as_str().map(str::to_string)
+}
+
+/// The key that an app's release files are signed with, if they are.
+fn feed_key(app: &CatalogApp) -> Option<&str> {
+    match &app.feed {
+        Feed::Tauri { minisign, .. } => Some(minisign),
+        _ => None,
+    }
 }
 
 /// What happened and what to do.
@@ -128,8 +144,11 @@ impl Hub {
                 jobs: BTreeMap::new(),
                 errors: BTreeMap::new(),
                 online: true,
+                unreleased: BTreeSet::new(),
                 failed_at: None,
                 orbit_update: None,
+                checking: false,
+                report: CheckReport::default(),
             }),
             checking: Default::default(),
             system: Default::default(),
@@ -152,14 +171,18 @@ impl Hub {
     }
 
     fn view(data: &Data, app: &CatalogApp) -> App {
-        state::view(
+        let mut view = state::view(
             app,
             Platform::current(),
             &data.store,
             data.found.get(&app.id),
             data.jobs.contains_key(&app.id),
             data.errors.get(&app.id).map(String::as_str),
-        )
+        );
+        if data.unreleased.contains(&app.id) && view.newest.is_none() {
+            view.note = Some("Not released yet.".into());
+        }
+        view
     }
 
     fn snapshot_of(&self, data: &Data) -> Snapshot {
@@ -181,6 +204,7 @@ impl Hub {
                 .collect(),
             log: data.store.log.clone(),
             orbit_update: data.orbit_update.clone(),
+            checking: data.checking,
         }
     }
 
@@ -226,7 +250,8 @@ impl Hub {
 
     async fn look(&self, app: CatalogApp) -> Option<Found> {
         let handle = self.handle.clone();
-        tokio::task::spawn_blocking(move || platform::installed(&handle, &app))
+        let known = self.data().store.digests(&app.id);
+        tokio::task::spawn_blocking(move || platform::installed(&handle, &app, &known))
             .await
             .ok()?
             .unwrap_or_else(|error| {
@@ -262,27 +287,26 @@ impl Hub {
 
     // ------------------------------------------------------------ checking
 
-    /// A newer signed app list from `orbit-channel`, if there is one.
-    async fn refresh_catalog(&self) {
+    /// A newer signed app list from the `feed` branch, if there is one.
+    /// `false` when it could not be read. None published yet is not a failure.
+    async fn refresh_catalog(&self) -> bool {
         let Some(key) = own_key(&self.handle) else {
-            return;
+            return true;
         };
-        let url = format!(
-            "https://github.com/{}/releases/download/orbit-channel/catalog.json",
-            self_update::REPO
-        );
+        let url = self_update::catalog_url();
         let get =
             |url: String| async move { self.net.small(self_update::REPO, &url, 256 * 1024).await };
-        let (Ok(bytes), Ok(signature)) = (get(url.clone()).await, get(format!("{url}.sig")).await)
-        else {
-            return;
+        let (bytes, signature) = match (get(url.clone()).await, get(format!("{url}.sig")).await) {
+            (Ok(bytes), Ok(signature)) => (bytes, signature),
+            (Err(FeedError::Fetch(DownloadError::Status(404))), _) => return true,
+            _ => return false,
         };
         let Ok(signature) = String::from_utf8(signature) else {
-            return;
+            return false;
         };
         if verify::minisign(&bytes, &signature, &key).is_err() {
             eprintln!("The published app list has a bad signature and was not used.");
-            return;
+            return false;
         }
         let mut data = self.data();
         let old = data.catalog.serial;
@@ -295,11 +319,22 @@ impl Hub {
                 eprintln!("Orbit could not keep the new app list: {error}");
             }
         }
+        true
     }
 
-    pub async fn check(self: &Arc<Self>) {
-        let _one = self.checking.lock().await;
-        self.refresh_catalog().await;
+    /// Asks GitHub for the newest releases now. A call made while a check is
+    /// running waits for that one and gets its report.
+    pub async fn check(self: &Arc<Self>) -> CheckReport {
+        let Ok(_one) = self.checking.try_lock() else {
+            let _done = self.checking.lock().await;
+            return self.data().report.clone();
+        };
+        self.data().checking = true;
+        self.emit();
+        let mut report = CheckReport {
+            list_failed: !self.refresh_catalog().await,
+            ..CheckReport::default()
+        };
         let (catalog, seen, histories) = {
             let data = self.data();
             (
@@ -309,24 +344,53 @@ impl Hub {
             )
         };
         if let Some(platform) = Platform::current() {
-            let releases = feeds::check_all(&self.net, &catalog, platform, &seen);
+            let releases = feeds::check_all(&self.net, &catalog, platform, &seen).await;
+            // GitHub's API allows 60 calls an hour, so it is only asked about
+            // an app whose newest release is not in the kept history.
+            let newest: BTreeMap<&str, &str> = releases
+                .iter()
+                .filter_map(|(id, result)| Some((*id, result.as_ref().ok()?.version.as_str())))
+                .collect();
+            // Nothing to list yet. Its feed says when that changes.
+            let unreleased: BTreeSet<&str> = releases
+                .iter()
+                .filter(|(_, result)| matches!(result, Err(FeedError::Unreleased)))
+                .map(|(id, _)| *id)
+                .collect();
             let older = join_all(
                 catalog
                     .apps
                     .iter()
                     .filter(|a| a.platforms.contains_key(&platform))
+                    .filter(|a| !unreleased.contains(a.id.as_str()))
+                    .filter(|a| {
+                        let cached = histories.get(&a.id);
+                        !newest
+                            .get(a.id.as_str())
+                            .is_some_and(|v| cached.is_some_and(|c| c.covers(v)))
+                    })
                     .map(|app| {
                         let cached = histories.get(&app.id);
                         async move { (app, feeds::history(&self.net, app, cached).await) }
                     }),
-            );
-            let (releases, older) = tokio::join!(releases, older);
+            )
+            .await;
 
             let mut data = self.data();
             // On an error, such as GitHub's hourly limit, the old history stays.
             for (app, history) in older {
-                if let Ok(history) = history {
-                    data.store.history.insert(app.id.clone(), history);
+                match history {
+                    Ok(history) => {
+                        data.store.history.insert(app.id.clone(), history);
+                    }
+                    Err(FeedError::Limited { reset }) => {
+                        report.limited = true;
+                        report.limited_until = report.limited_until.max(reset);
+                    }
+                    Err(error) => {
+                        report.notes_failed = true;
+                        eprintln!("{}: {error}", app.id);
+                    }
                 }
             }
             let (mut good, mut bad, mut offline) = (0, 0, 0);
@@ -335,12 +399,19 @@ impl Hub {
                 match result {
                     Ok(release) => {
                         good += 1;
+                        data.unreleased.remove(id);
                         data.errors.remove(id);
                         data.store.found(app, release);
+                    }
+                    // Not a failure: nothing to retry and nothing to tell.
+                    Err(FeedError::Unreleased) if !data.store.latest.contains_key(id) => {
+                        data.unreleased.insert(id.into());
+                        data.errors.remove(id);
                     }
                     Err(error) => {
                         bad += 1;
                         offline += usize::from(is_offline(&error));
+                        report.failed.push(app.name.clone());
                         eprintln!("{id}: {error}");
                         if is_refusal(&error) {
                             data.errors.insert(id.into(), say(error));
@@ -353,14 +424,26 @@ impl Hub {
             }
             data.online = good > 0 || bad == 0 || offline < bad;
             data.failed_at = (bad > 0).then(now);
+            report.checked = good;
+            report.offline = !data.online;
             self.save(&data);
         }
-        let orbit_update = self_update::check(self).await;
-        self.data().orbit_update = orbit_update;
+        // Offline, an update of Orbit that was seen before is still out.
+        if !report.offline {
+            let orbit_update = self_update::check(self).await;
+            self.data().orbit_update = orbit_update;
+        }
         self.scan().await;
+        {
+            let mut data = self.data();
+            report.updates = Self::updates(&data).into_iter().map(|a| a.name).collect();
+            data.report = report.clone();
+            data.checking = false;
+        }
         self.emit();
         self.update_on_its_own();
         self.notify();
+        report
     }
 
     /// Whether the daily check should run now.
@@ -388,6 +471,15 @@ impl Hub {
             Self::updates(&data)
                 .into_iter()
                 .filter(|a| a.status == Status::Update)
+                // Windows asks for administrator rights, which nobody expects unasked.
+                .filter(|a| {
+                    !cfg!(windows)
+                        || data
+                            .catalog
+                            .app(&a.id)
+                            .and_then(|c| c.platforms.get(&Platform::WindowsX64))
+                            .is_none_or(|s| !s.per_machine)
+                })
                 // Not what the person has just gone back from.
                 .filter(|a| !data.store.skips(&a.id, a.newest.as_deref()))
                 .filter(|a| !settings.ask || a.size.is_some_and(|s| s <= BIG))
@@ -539,7 +631,7 @@ impl Hub {
             Step::Install
         };
         self.progress(&app.id, step, 0, 0);
-        let result = self.place(app, &file, &release.version).await;
+        let result = self.place(app, &file, &release).await;
         let _ = tokio::fs::remove_file(&file).await;
         self.rescan(app).await;
         result?;
@@ -567,13 +659,24 @@ impl Hub {
         Ok(())
     }
 
-    async fn place(&self, app: &CatalogApp, file: &Path, version: &str) -> Result<(), String> {
+    async fn place(
+        &self,
+        app: &CatalogApp,
+        file: &Path,
+        release: &FeedRelease,
+    ) -> Result<(), String> {
+        // Windows checks the file again before it runs as an administrator.
+        let proof =
+            Proof::for_release(release, feed_key(app)).map_err(|e| say(FeedError::Proof(e)))?;
         let keep = self.data().store.settings.keep;
         let handle = self.handle.clone();
-        let (app, file, version) = (app.clone(), file.to_path_buf(), version.to_string());
-        tokio::task::spawn_blocking(move || platform::install(&handle, &app, &file, &version, keep))
-            .await
-            .map_err(|_| "The install stopped unexpectedly. Try again.".to_string())?
+        let (app, file) = (app.clone(), file.to_path_buf());
+        let version = release.version.clone();
+        tokio::task::spawn_blocking(move || {
+            platform::install(&handle, &app, &file, &version, &proof, keep)
+        })
+        .await
+        .map_err(|_| "The install stopped unexpectedly. Try again.".to_string())?
     }
 
     /// Reads the feed afresh, then downloads and verifies.
@@ -601,11 +704,10 @@ impl Hub {
                 app.name
             ));
         }
-        let key = match &app.feed {
-            Feed::Tauri { minisign, .. } => Some(minisign.as_str()),
-            _ => None,
-        };
-        let file = self.download(app, &release, key).await.map_err(say)?;
+        let file = self
+            .download(app, &release, feed_key(app))
+            .await
+            .map_err(say)?;
         Ok((release, file))
     }
 

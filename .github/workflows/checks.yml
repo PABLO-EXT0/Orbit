@@ -38,6 +38,7 @@ jobs:
 
       - run: npm ci
       - run: npm test
+      - run: bash scripts/tests/release-scripts.test.sh
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked

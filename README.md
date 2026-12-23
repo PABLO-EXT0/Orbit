@@ -2,6 +2,14 @@
 
 Orbit installs, opens and updates PABLO's apps on Linux, Windows and Android.
 
+| App | Linux | Windows | Android |
+|---|---|---|---|
+| VortexMC | yes | yes | |
+| Ledger | | | yes |
+| Cueform, VidSize, Grabbit | yes | yes | yes |
+| Lastgig | yes | yes | yes |
+| Boxcar (waits for its first release) | yes | yes | not yet (see PLAN.md) |
+
 It is being built. The window shows the interface with example data, and nothing is downloaded or installed yet. The plan is in [PLAN.md](PLAN.md).
 
 ## Run it
@@ -37,3 +45,5 @@ Android is built by the checks on GitHub.
 | `backend/` | The app list and real feed samples |
 | `mockup/` | The design reference |
 | `tools/` | Checks the live feeds against the app list |
+| `scripts/` | What the release workflow runs, and its tests |
+| `docs/` | [Releasing and update feeds](docs/RELEASE.md) |

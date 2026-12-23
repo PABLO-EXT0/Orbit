@@ -5,10 +5,13 @@ use std::path::Path;
 
 use orbit_core::catalog::CatalogApp;
 use orbit_core::state::Found;
+use orbit_core::verify::Proof;
 use tauri::AppHandle;
 
 #[cfg(target_os = "android")]
 pub mod android;
+#[cfg(target_os = "linux")]
+mod appimagelauncher;
 #[cfg(target_os = "linux")]
 pub mod linux;
 #[cfg(windows)]
@@ -40,8 +43,12 @@ impl Installed {
 mod system {
     use super::*;
 
-    pub fn installed(_: &AppHandle, app: &CatalogApp) -> Result<Option<Found>, String> {
-        Ok(linux::installed(app)?.map(|i| i.found(linux::has_previous(app))))
+    pub fn installed(
+        _: &AppHandle,
+        app: &CatalogApp,
+        known: &[String],
+    ) -> Result<Option<Found>, String> {
+        Ok(linux::installed(app, known)?.map(|i| i.found(linux::has_previous(app))))
     }
 
     pub fn install(
@@ -49,6 +56,7 @@ mod system {
         app: &CatalogApp,
         file: &Path,
         version: &str,
+        _: &Proof,
         keep: bool,
     ) -> Result<(), String> {
         linux::install(app, file, version, keep)
@@ -71,7 +79,11 @@ mod system {
 mod system {
     use super::*;
 
-    pub fn installed(_: &AppHandle, app: &CatalogApp) -> Result<Option<Found>, String> {
+    pub fn installed(
+        _: &AppHandle,
+        app: &CatalogApp,
+        _: &[String],
+    ) -> Result<Option<Found>, String> {
         Ok(windows::installed(app)?.map(|i| i.found(windows::has_previous(app))))
     }
 
@@ -80,9 +92,10 @@ mod system {
         app: &CatalogApp,
         file: &Path,
         version: &str,
+        proof: &Proof,
         keep: bool,
     ) -> Result<(), String> {
-        windows::install(app, file, version, keep)
+        windows::install(app, file, version, proof, keep)
     }
 
     pub fn open(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
@@ -102,7 +115,11 @@ mod system {
 mod system {
     use super::*;
 
-    pub fn installed(handle: &AppHandle, app: &CatalogApp) -> Result<Option<Found>, String> {
+    pub fn installed(
+        handle: &AppHandle,
+        app: &CatalogApp,
+        _: &[String],
+    ) -> Result<Option<Found>, String> {
         Ok(android::installed(handle, app)?.map(|i| i.found(false)))
     }
 
@@ -111,6 +128,7 @@ mod system {
         app: &CatalogApp,
         file: &Path,
         version: &str,
+        _: &Proof,
         _keep: bool,
     ) -> Result<(), String> {
         android::install(handle, app, file, version)
@@ -135,7 +153,7 @@ mod system {
 
     const NO: &str = "Orbit cannot install apps on this system.";
 
-    pub fn installed(_: &AppHandle, _: &CatalogApp) -> Result<Option<Found>, String> {
+    pub fn installed(_: &AppHandle, _: &CatalogApp, _: &[String]) -> Result<Option<Found>, String> {
         Ok(None)
     }
 
@@ -144,6 +162,7 @@ mod system {
         _: &CatalogApp,
         _: &Path,
         _: &str,
+        _: &Proof,
         _: bool,
     ) -> Result<(), String> {
         Err(NO.into())
