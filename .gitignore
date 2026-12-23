@@ -1,0 +1,23 @@
+node_modules/
+target/
+# Written by the Tauri build. gen/android is kept and has its own ignore files.
+src-tauri/gen/schemas/
+*.AppImage
+*.deb
+*.exe
+*.msi
+*.apk
+*.aab
+*.sig
+!backend/samples/*.sig
+.env
+.env.*
+.DS_Store
+local.properties
+keystore.properties
+*.jks
+*.keystore
+*.key
+*.pem
+*.p12
+*.log

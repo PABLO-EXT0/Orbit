@@ -1,0 +1,7 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Base application theme. -->
+    <style name="Theme.orbit" parent="Theme.Material3.DayNight.NoActionBar">
+        <!-- Orbit's teal while the interface loads. -->
+        <item name="android:windowBackground">@color/orbit_ground</item>
+    </style>
+</resources>

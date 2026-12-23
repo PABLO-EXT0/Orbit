@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" rx="224" fill="#04262b"/>
+  <defs>
+    <radialGradient id="pearl" cx="0.36" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.32" stop-color="#eaf0e7"/>
+      <stop offset="0.68" stop-color="#a9c0b6"/>
+      <stop offset="1" stop-color="#4f7774"/>
+    </radialGradient>
+  </defs>
+  <g transform="rotate(-22 512 512)">
+    <path d="M112 512a400 148 0 0 1 800 0" fill="none" stroke="#f3f7f4" stroke-opacity="0.55" stroke-width="26"/>
+    <circle cx="512" cy="512" r="236" fill="url(#pearl)"/>
+    <path d="M112 512a400 148 0 0 0 800 0" fill="none" stroke="#f3f7f4" stroke-width="26" stroke-linecap="round"/>
+  </g>
+  <circle cx="770" cy="262" r="62" fill="#ffb52e"/>
+</svg>
