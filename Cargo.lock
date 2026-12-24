@@ -2451,6 +2451,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "tokio",
+ "webkit2gtk",
  "winreg 0.55.0",
  "zip 2.6.1",
 ]

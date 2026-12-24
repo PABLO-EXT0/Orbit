@@ -27,7 +27,7 @@ export function createWorlds(T) {
   const ease = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
   const M = new T.Matrix4(), P = new T.Vector3(), S = new T.Vector3(), Q = new T.Quaternion(), C = new T.Color();
 
-  const gc = document.createElement('canvas'); gc.width = gc.height = 128; const g2 = gc.getContext('2d'), gr = g2.createRadialGradient(64, 64, 8, 64, 64, 64);
+  const gc = document.createElement('canvas'); gc.width = gc.height = 128; const g2 = gc.getContext('2d', { willReadFrequently: true }), gr = g2.createRadialGradient(64, 64, 8, 64, 64, 64);
   gr.addColorStop(0, 'rgba(255,255,255,.75)'); gr.addColorStop(.45, 'rgba(255,255,255,.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g2.fillStyle = gr; g2.fillRect(0, 0, 128, 128);
   const gtex = new T.CanvasTexture(gc);
   const glow = (c, s, o) => { const m = new T.Sprite(wear(new T.SpriteMaterial({ map: gtex, color: c, transparent: true, opacity: o, depthWrite: false, blending: T.AdditiveBlending, fog: false }))); m.scale.setScalar(s); m.position.z = -1.5; m.renderOrder = -5; return m; };
@@ -175,7 +175,7 @@ export function createWorlds(T) {
     roof.add(new T.Mesh(rg, std('#c8443c', { roughness: .5 })), box(.3, .8, .3, '#8f4a37', -.62, .72, -.1)); roof.position.y = 1.36; house.add(roof);
     // the meter: two drums with the digits 0 to 9
     house.add(box(1.56, .96, .14, '#10191f', 0, .68, .64, { roughness: .3 }));
-    const drum = (bg, x) => { const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 160; const c = cv.getContext('2d'); c.fillStyle = bg; c.fillRect(0, 0, 1280, 160); c.fillStyle = '#fff'; c.font = '700 150px "Instrument Sans",system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const drum = (bg, x) => { const cv = document.createElement('canvas'); cv.width = 1280; cv.height = 160; const c = cv.getContext('2d', { willReadFrequently: true }); c.fillStyle = bg; c.fillRect(0, 0, 1280, 160); c.fillStyle = '#fff'; c.font = '700 150px "Instrument Sans",system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       for (let i = 0; i < 10; i++) { c.save(); c.translate(i * 128 + 64, 80); c.rotate(Math.PI / 2); c.fillText(i, 0, 8); c.restore(); }
       const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 4; const m = new T.Mesh(new T.CylinderGeometry(.62, .62, .62, 40, 1, true), std('#ffffff', { map: tx, roughness: .35 })); const lie = new T.Group(); lie.rotation.z = Math.PI / 2; lie.add(m); const w = new T.Group(); w.position.set(x, .68, .52); w.add(lie); w.scale.set(1, .74, .4); house.add(w); return m; };
     const d0 = drum('#2a3a43', -.35), d1 = drum('#e23a26', .35);

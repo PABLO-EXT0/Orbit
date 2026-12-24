@@ -67,7 +67,7 @@ export const INKS = [
 // Stripes of one ink that run along a river. Scroll map.offset.x to make it flow.
 export function inkTexture(T, [pale, light, full, deep]) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
-  const x = c.getContext('2d'); x.fillStyle = full; x.fillRect(0, 0, 256, 64);
+  const x = c.getContext('2d', { willReadFrequently: true }); x.fillStyle = full; x.fillRect(0, 0, 256, 64);
   const band = (color, y, h, amp, phase) => {
     x.fillStyle = color; x.beginPath();
     for (let i = 0; i <= 256; i += 8) x.lineTo(i, y + Math.sin(i / 256 * Math.PI * 4 + phase) * amp);
@@ -99,7 +99,7 @@ export function tideWorld(T, { std, glow }) {
   const g = new T.Group(), body = new T.Group(), R = 1.9; g.add(glow('#3fb8a8', 9, .3), body);
   // The film inside the water: the same evening landscape as on VidSize's page, painted round the ball.
   const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-  const x = c.getContext('2d'), sky = x.createLinearGradient(0, 0, 0, 256);
+  const x = c.getContext('2d', { willReadFrequently: true }), sky = x.createLinearGradient(0, 0, 0, 256);
   sky.addColorStop(0, '#1d5a66'); sky.addColorStop(.42, '#3f8f86'); sky.addColorStop(.6, '#e0a066');
   x.fillStyle = sky; x.fillRect(0, 0, 512, 256);
   x.fillStyle = '#fff2c4'; for (const at of [130, 386]) { x.beginPath(); x.arc(at, 108, 20, 0, 7); x.fill(); }

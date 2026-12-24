@@ -3,6 +3,8 @@
    ordinary HTML on top. Lengths are CSS pixels, measured from the middle of the scene, y up.
    A refresh is Orbit's real check: the wind-up waits while GitHub is asked, then delivers what it answered. */
 import * as T from '../vendor/three.module.min.js';
+// Every 2D canvas asks for willReadFrequently (drawn on the CPU): on WebKitGTK with NVIDIA, resizing the
+// antialiased 3D canvas after a GPU-drawn 2D canvas crashes the whole page (SIGFPE in the driver).
 import { createWorlds } from './worlds.js';
 import { windup } from './windup.js';
 
@@ -39,7 +41,7 @@ function createHome(root, hooks) {
     const g = glow('#c8fff0', 5, .5); sun.g.add(g, ball, face); scene.add(sun.g);
   }
   function drawDevice(device) {
-    const c = sun.cv.getContext('2d'); c.clearRect(0, 0, 320, 320); c.strokeStyle = c.fillStyle = '#0b3b40'; c.lineCap = c.lineJoin = 'round';
+    const c = sun.cv.getContext('2d', { willReadFrequently: true }); c.clearRect(0, 0, 320, 320); c.strokeStyle = c.fillStyle = '#0b3b40'; c.lineCap = c.lineJoin = 'round';
     c.save(); c.translate(160 - 60, 50); c.scale(5, 5); c.lineWidth = 1.8; c.stroke(new Path2D(device === 'pc' ? 'M5 5h14v10H5zM2.500 19h19' : 'M8 3h8v18H8zM11 18h2')); c.restore();
     c.font = '700 44px "Instrument Sans",system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(device === 'pc' ? 'This PC' : 'This phone', 160, 220); sun.tex.needsUpdate = true;
   }
@@ -89,7 +91,7 @@ function createHome(root, hooks) {
     measureRing(); sun.r = L.R * (pc ? .72 : .82); sun.at.set(L.cx, L.cy, 0);
     moon.r = pc ? clamp(30 * u, 22, 38) : 25; moon.at.set(w / 2 - (pc ? 92 : 68), h / 2 - (pc ? 80 : 70), 0);
     cam.aspect = w / h; cam.position.z = L.D; cam.near = L.D - 1500; cam.far = L.D + 1500; cam.updateProjectionMatrix(); gl.setPixelRatio(ratio); gl.setSize(w, h, false);
-    const cv = root.querySelector('.stars'), x = cv.getContext('2d'); cv.width = w * 2; cv.height = h * 2; let r = 7; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647;
+    const cv = root.querySelector('.stars'), x = cv.getContext('2d', { willReadFrequently: true }); cv.width = w * 2; cv.height = h * 2; let r = 7; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647;
     for (let i = 0; i < w * h / 3700; i++) { x.globalAlpha = .25 + rnd() * .75; x.fillStyle = i % 9 ? '#fff' : '#ffb52e'; const z = .8 + rnd() * rnd() * 3.4; x.beginPath(); x.arc(rnd() * w * 2, rnd() * h * 2, z, 0, 7); x.fill(); }
     const svg = root.querySelector('.rings'); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     svg.querySelectorAll('ellipse').forEach((e, i) => { const f = i ? 1.07 : .93; e.setAttribute('rx', L.a * f); e.setAttribute('ry', L.b * f); e.setAttribute('transform', `translate(${w / 2 + L.cx} ${h / 2 - L.cy}) rotate(${-phi * 180 / Math.PI})`); });
