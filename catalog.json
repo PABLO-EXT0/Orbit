@@ -1,6 +1,6 @@
 {
   "format": "orbit-catalog",
-  "serial": 2,
+  "serial": 3,
   "updated": "2026-12-24",
   "apps": [
     {
@@ -81,7 +81,7 @@
     {
       "id": "grabbit",
       "name": "Grabbit",
-      "color": "#ff4d8f",
+      "color": "#7f97ff",
       "what": "Video and playlist downloader",
       "repo": "PABLO-EXT0/grabbit",
       "tag": "^v(\\d+\\.\\d+\\.\\d+)$",
