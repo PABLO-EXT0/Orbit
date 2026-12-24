@@ -1,5 +1,6 @@
 [package]
 name = "orbit-android"
+license = "GPL-3.0-only"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
