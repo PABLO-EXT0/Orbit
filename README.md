@@ -9,7 +9,7 @@ Orbit installs, opens and updates PABLO's apps on Linux, Windows and Android.
 | Cueform, VidSize, Grabbit | yes | yes | yes |
 | Lastgig, Boxcar | yes | yes | yes |
 
-It is being built. The window shows the interface with example data, and nothing is downloaded or installed yet. The plan is in [PLAN.md](PLAN.md).
+Download it from the [latest release](https://github.com/PABLO-EXT0/Orbit/releases/latest). The plan is in [PLAN.md](PLAN.md).
 
 ## Run it
 
@@ -46,3 +46,24 @@ Android is built by the checks on GitHub.
 | `tools/` | Checks the live feeds against the app list |
 | `scripts/` | What the release workflow runs, and its tests |
 | `docs/` | [Releasing and update feeds](docs/RELEASE.md) |
+
+## Uninstall
+
+Windows: Settings > Apps > Installed apps > Orbit > Uninstall. Apps you installed through Orbit stay, and are
+uninstalled the same way.
+
+## Code signing policy
+
+Windows releases are not signed yet. This project is applying to SignPath Foundation. Once accepted: free code
+signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Author, reviewer and approver: [PABLO-EXT0](https://github.com/PABLO-EXT0)
+
+## Privacy
+
+Orbit has no telemetry, no analytics and no account. It connects to GitHub to read the list of apps and their
+versions, and to download the ones you install or update. Updating apps by itself is off unless you turn it on.
+
+## License
+
+GPL-3.0-only, see [LICENSE](LICENSE).
