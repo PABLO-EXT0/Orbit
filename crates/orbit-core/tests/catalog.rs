@@ -47,12 +47,12 @@ fn only_version_tags_count() {
 
 #[test]
 fn a_remote_list_wins_only_with_a_higher_serial_and_when_valid() {
-    let newer = edited(|j| j["serial"] = json!(3));
-    assert_eq!(Catalog::builtin().replaced_by(&newer).serial, 3);
-    let same = edited(|j| j["updated"] = json!("2030-01-01"));
+    let newer = edited(|j| j["serial"] = json!(4));
+    assert_eq!(Catalog::builtin().replaced_by(&newer).serial, 4);
+    let same = edited(|j| j["updated"] = json!("2040-01-01"));
     assert_eq!(Catalog::builtin().replaced_by(&same), Catalog::builtin());
     let broken = edited(|j| {
-        j["serial"] = json!(4);
+        j["serial"] = json!(5);
         app(j, "ledger")["color"] = json!("red");
     });
     assert_eq!(Catalog::builtin().replaced_by(&broken), Catalog::builtin());
