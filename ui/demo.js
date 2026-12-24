@@ -1,7 +1,7 @@
 /* A made-up backend for an ordinary browser, where there is no Tauri. It speaks the same
    commands and events as Rust (PLAN.md) and downloads nothing.
    ?demo=updates (default), states (every state at once), offline or first. ?device=pc or phone.
-   Versions, dates and sizes are the real ones from GitHub (23 Dec 2026); what is installed is an example. */
+   Versions, dates and sizes are the real ones from GitHub (24 Dec 2026); what is installed is an example. */
 const DEMO_VERSION = '0.1.0';
 /* [id, name, colour, [PC size, phone size] in MB (null: not made for it), releases newest first] */
 const DEMO_APPS = [
@@ -9,16 +9,18 @@ const DEMO_APPS = [
     ['1.3.4', '2026-12-22', ['A new look, Skylands: every instance is a floating island, and the scenery changes each day.', 'Create and run your own Minecraft server from the Servers page.', 'Skins and accounts are together on one Player page, with skins shown in 3D.', 'Drag pages and instances into the order you like, or hide them.', 'Two libraries updated with security fixes.']],
     ['1.3.3', '2026-12-16', ['Refresh any page with F5 after reconnecting.', 'Browse and search CurseForge worlds from Discover.', 'Choosing a skin file opens a normal file picker.']],
     ['1.3.2', '2026-12-16', ['Horizon mod files with icons, licences and docs inside are accepted.']]]],
-  ['ledger', 'Ledger', '#ff7a3d', [null, 2.1], [
-    ['2.0.112', null, ['The ringing screen sits in the right place when the app is already open.']],
-    ['2.0.111', null, ['The Dots look: a wall of small lights shows your next alarm, money and timers.', 'One bar at the bottom switches between the four areas.']]]],
+  ['ledger', 'Ledger', '#ff7a3d', [null, 3.2], [
+    ['3.0.115', '2026-12-24', ['The Jelly look: soft gel numbers you can poke, pull and swipe, in colours that change with the hour.']],
+    ['2.0.112', null, ['The ringing screen sits in the right place when the app is already open.']]]],
   ['cueform', 'Cueform', '#8593ff', [87.3, 27.2], [
     ['0.1.87', '2026-12-22', ['Music videos play on the desktop and follow when you skip ahead.', 'Two new ways to see the tape: Stack and Big words.', 'Lyrics stay in time with the song.', 'A song you pick waits for its link instead of being skipped.']],
     ['0.1.86', '2026-12-22', ['The Tape look: your queue as a strip of time.', 'A new app icon.', 'YouTube playback fixes on Android.']]]],
-  ['grabbit', 'Grabbit', '#ff4d8f', [81.3, 36.6], [
+  ['grabbit', 'Grabbit', '#7f97ff', [90.1, 36.6], [
+    ['1.6.10', '2026-12-24', ['River: a living new look for desktop and Android.']],
     ['1.6.9', '2026-12-22', ['Fixes for the Windows version.', 'Downloaded updates are checked against a signed list on the computer.']],
     ['1.6.6', '2026-12-22', ['The picture behind the Now page on Android is softly blurred.']]]],
-  ['vidsize', 'VidSize', '#ffc845', [214.7, 20.8], [
+  ['vidsize', 'VidSize', '#ffc845', [214.6, 20.8], [
+    ['0.1.11', '2026-12-24', ['Tide: a new look where the video is water in a tank. Pull the waterline to the size you want.']],
     ['0.1.10', '2026-12-22', ['Pause all and start all.', 'See the progress from every tab.', 'Delete the original once you confirm the new copy is good.']],
     ['0.1.9', '2026-12-22', ['AV1 works on phones without an AV1 chip.', 'The queue scrolls.']]]],
   ['lastgig', 'Lastgig', '#e8503f', [85.6, 16.6], [
@@ -57,7 +59,7 @@ function demoSnapshot(scenario, device, now = Date.now()) {
   return {
     device, online: scenario !== 'offline', checked_at: scenario === 'offline' ? at - 7200 : at, orbit_version: DEMO_VERSION,
     settings: { check: true, ask: true, notify: true, auto: false, keep: false, wifi: true },
-    orbit_update: null, checking: false, apps, log: scenario === 'first' ? [] : [{ id: device === 'pc' ? 'grabbit' : 'cueform', version: device === 'pc' ? '1.6.9' : '0.1.87', at: at - 86400 }],
+    orbit_update: null, checking: false, apps, log: scenario === 'first' ? [] : [{ id: device === 'pc' ? 'grabbit' : 'cueform', version: device === 'pc' ? '1.6.10' : '0.1.87', at: at - 86400 }],
   };
 }
 

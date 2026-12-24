@@ -16,7 +16,7 @@ function h(tag, props, ...children) {
 /* Artwork and words that come with Orbit. A newer catalog can name apps that are not here. */
 const ART = {
   vortexmc: { what: 'Minecraft launcher', runs: 'Windows and Linux', icon: 'png', shots: ['pc'] },
-  ledger: { what: 'Alarms, routine, money, timers', runs: 'Android', icon: 'svg', shots: [] },
+  ledger: { what: 'Alarms, routine, money, timers', runs: 'Android', icon: 'png', shots: ['phone'] },
   cueform: { what: 'Music player with plugins', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   grabbit: { what: 'Video and playlist downloader', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   vidsize: { what: 'Video compressor', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
@@ -55,20 +55,10 @@ function refreshButton() {
 
 /* ---------- pages ---------- */
 function shot(app, device) {
-  if (app.id === 'ledger') return h('div', { class: 'shot led' }, dots('06:30'));
   const shots = art(app.id)?.shots;
   if (!shots?.length) return null;
   const d = shots.includes(device) ? device : shots[0];
   return h('img', { class: 'shot ' + (d === 'pc' ? 'wide' : 'tall'), src: `img/shot-${app.id}-${d}.webp`, alt: `${app.name} on ${d === 'pc' ? 'a computer' : 'a phone'}`, loading: 'lazy' });
-}
-/* Ledger 2.0 draws numbers with dots, so its picture here is drawn the same way */
-const FONT = { 0: ['01110', '10001', '10011', '10101', '11001', '10001', '01110'], 3: ['11110', '00001', '00001', '01110', '00001', '00001', '11110'], 6: ['01110', '10000', '10000', '11110', '10001', '10001', '01110'], ':': ['0', '0', '1', '0', '1', '0', '0'] };
-function dots(text) {
-  let x = 3; const lit = new Set();
-  for (const c of text) { const m = FONT[c]; m.forEach((r, y) => [...r].forEach((v, i) => v === '1' && lit.add((x + i) + ',' + (y + 3)))); x += m[0].length + 1; }
-  const W = x + 2, H = 13, out = [];
-  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) { const on = lit.has(i + ',' + y); out.push(h('circle', { cx: i * 10 + 5, cy: y * 10 + 5, r: on ? 4 : 2, fill: on ? '#ff7a3d' : ['#2b2b31', '#3a1f2b', '#1c2f27', '#1d2a3b'][(i * 7 + y * 3) % 11 % 4] })); }
-  return h('svg', { viewBox: `0 0 ${W * 10} ${H * 10}`, role: 'img', 'aria-label': `Ledger showing ${text} in small lights` }, out);
 }
 const notes = items => h('ul', { class: 'notes' }, items.map(t => h('li', null, t)));
 const fail = app => app.status === 'fail' ? h('p', { class: 'fail', role: 'status' }, app.error || 'That did not work. Try again.') : null;
