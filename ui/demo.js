@@ -61,7 +61,7 @@ function demoSnapshot(scenario, device, now = Date.now()) {
   return {
     device, online: scenario !== 'offline', checked_at: scenario === 'offline' ? at - 7200 : at, orbit_version: DEMO_VERSION,
     settings: { check: true, ask: true, notify: true, auto: false, keep: false, wifi: true },
-    orbit_update: null, checking: false, apps, log: scenario === 'first' ? [] : [{ id: device === 'pc' ? 'grabbit' : 'cueform', version: device === 'pc' ? '1.6.10' : '0.1.87', at: at - 86400 }],
+    orbit_update: scenario === 'self' || scenario === 'selffail' ? '0.1.1' : null, checking: false, apps, log: scenario === 'first' ? [] : [{ id: device === 'pc' ? 'grabbit' : 'cueform', version: device === 'pc' ? '1.6.10' : '0.1.87', at: at - 86400 }],
   };
 }
 
@@ -73,7 +73,8 @@ function demoBackend(scenario, device) {
   const changed = () => emit('state', snap);
   const idle = a => a.installed == null ? 'absent' : a.installed === a.newest ? 'ok' : 'update';
   const stop = id => { clearInterval(jobs[id]); delete jobs[id]; };
-  function install(id) {
+  const open = () => snap.device === 'pc' ? ['cueform'] : [];
+  function install(id, close) {
     const a = find(id);
     if (!a || a.status === 'none' || jobs[id]) return;
     a.status = 'busy'; a.error = null; changed();
@@ -81,7 +82,8 @@ function demoBackend(scenario, device) {
     jobs[id] = setInterval(() => {
       const t = (Date.now() - t0) / length;
       if (t < .85) return emit('progress', { id, step: 'download', done: Math.round(a.size * t / .85), total: a.size });
-      if (t < 1.2) return emit('progress', { id, step: t < 1 ? 'verify' : 'install', done: 0, total: 0 });
+      if (t < 1.2) return emit('progress', { id, step: t < 1 ? 'verify' : close && t < 1.1 ? 'close' : 'install', done: 0, total: 0 });
+      if (close && t < 1.35) return emit('progress', { id, step: 'reopen', done: 0, total: 0 });
       stop(id); a.status = 'ok'; a.installed = a.newest;
       snap.log.unshift({ id, version: a.newest, at: Math.floor(Date.now() / 1000) }); changed();
     }, 100);
@@ -96,16 +98,33 @@ function demoBackend(scenario, device) {
       changed();
       return { checked: snap.online ? snap.apps.filter(a => a.status !== 'none' && a.newest).length : 0, updates: wants(snap).map(a => a.name), failed: [], offline: !snap.online, list_failed: false, notes_failed: false, limited: false, limited_until: null };
     },
-    install: ({ id }) => install(id),
-    update_all: () => wants(snap).forEach(a => install(a.id)),
-    cancel: ({ id }) => { stop(id); const a = find(id); a.status = idle(a); changed(); },
+    running: open,
+    install: ({ id, close }) => install(id, close && open().includes(id)),
+    update_all: ({ close }) => wants(snap).forEach(a => install(a.id, close && open().includes(a.id))),
+    cancel: ({ id }) => {
+      stop(id);
+      if (id === 'orbit') return stopped?.();
+      const a = find(id); a.status = idle(a); changed();
+    },
     open: () => {},
     remove: ({ id }) => { const a = find(id); a.installed = null; a.status = 'absent'; a.error = null; changed(); },
     rollback: ({ id }) => { const a = find(id), old = a.releases[1]; if (old) { a.installed = old.version; a.status = 'update'; a.has_previous = false; changed(); } },
     set_setting: ({ key, value }) => { snap.settings[key] = value; changed(); },
     notes: ({ id }) => find(id)?.releases ?? [],
-    update_self: () => {},
+    update_self: () => new Promise((done, failed) => {
+      const t0 = Date.now(), total = 80e6, end = () => { stop('orbit'); done(); };
+      stopped = end;
+      jobs.orbit = setInterval(() => {
+        const t = (Date.now() - t0) / 5000, send = (step, got = 0) => emit('progress', { id: 'orbit', step, done: got, total: got && total });
+        if (scenario === 'selffail' && t > .5) { stop('orbit'); return failed('The download stopped moving. Nothing was changed. Check the internet and try again.'); }
+        if (t < .8) return send('download', Math.round(total * t / .8));
+        if (t < 1) return send(t < .9 ? 'verify' : snap.device === 'phone' ? 'confirm' : 'install');
+        if (t < 1.3) return send(snap.device === 'phone' ? 'confirm' : 'reopen');
+        end();
+      }, 100);
+    }),
   };
+  let stopped;
   return {
     call: async (command, args = {}) => structuredClone(await commands[command](args)),
     on: async (event, handler) => {

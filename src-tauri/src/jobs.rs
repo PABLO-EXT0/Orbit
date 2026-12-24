@@ -22,8 +22,21 @@ use crate::{platform, self_update};
 
 /// "Ask before big downloads": such an update never starts on its own.
 const BIG: u64 = 100_000_000;
+/// The name Orbit's own update goes by, among the jobs and in `progress` events.
+pub const SELF: &str = "orbit";
 /// At most ten progress events a second.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+
+/// What to do when an app that is to be replaced is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IfOpen {
+    /// The person agreed: close it, and start it again afterwards.
+    Close,
+    /// Leave it and say so.
+    Refuse,
+    /// An update Orbit started on its own waits for another day.
+    Wait,
+}
 
 pub struct Hub {
     pub handle: AppHandle,
@@ -223,7 +236,7 @@ impl Hub {
         let _ = self.handle.emit("state", snapshot);
     }
 
-    fn progress(&self, id: &str, step: Step, done: u64, total: u64) {
+    pub fn progress(&self, id: &str, step: Step, done: u64, total: u64) {
         let _ = self.handle.emit(
             "progress",
             Progress {
@@ -495,7 +508,7 @@ impl Hub {
                 .collect()
         };
         for id in ids {
-            if let Err(error) = self.install(&id) {
+            if let Err(error) = self.install(&id, IfOpen::Wait) {
                 eprintln!("{error}");
             }
         }
@@ -547,10 +560,13 @@ impl Hub {
     // ------------------------------------------------------------ installing
 
     /// Starts to install or update. How it goes arrives as events.
-    pub fn install(self: &Arc<Self>, id: &str) -> Result<(), String> {
+    pub fn install(self: &Arc<Self>, id: &str, open: IfOpen) -> Result<(), String> {
         let (app, platform) = self.app(id)?;
         let cancelled = {
             let mut data = self.data();
+            if data.jobs.contains_key(SELF) {
+                return Err("Orbit is updating itself. Wait until that is done.".into());
+            }
             if data.jobs.contains_key(id) {
                 return Ok(());
             }
@@ -568,7 +584,7 @@ impl Hub {
         self.emit();
         let hub = self.clone();
         tauri::async_runtime::spawn(async move {
-            let result = hub.run(&app, platform, cancelled).await;
+            let result = hub.run(&app, platform, open, cancelled).await;
             {
                 let mut data = hub.data();
                 data.jobs.remove(&app.id);
@@ -582,12 +598,66 @@ impl Hub {
         Ok(())
     }
 
-    pub fn update_all(self: &Arc<Self>) -> Result<(), String> {
+    pub fn update_all(self: &Arc<Self>, open: IfOpen) -> Result<(), String> {
         let ids: Vec<String> = Self::updates(&self.data())
             .into_iter()
             .map(|a| a.id)
             .collect();
-        ids.iter().try_for_each(|id| self.install(id))
+        ids.iter().try_for_each(|id| self.install(id, open))
+    }
+
+    /// The apps that are open now. A phone's installer closes an app itself.
+    pub async fn running(&self) -> Vec<String> {
+        let apps: Vec<CatalogApp> = {
+            let data = self.data();
+            data.found
+                .iter()
+                .filter(|(_, found)| !found.system)
+                .filter_map(|(id, _)| data.catalog.app(id).cloned())
+                .collect()
+        };
+        let mut open = Vec::new();
+        for app in apps {
+            if self.is_open(&app).await {
+                open.push(app.id);
+            }
+        }
+        open
+    }
+
+    async fn is_open(&self, app: &CatalogApp) -> bool {
+        let app = app.clone();
+        tokio::task::spawn_blocking(move || platform::running(&app))
+            .await
+            .unwrap_or(false)
+    }
+
+    /// Registers Orbit's own update, so nothing else is installed meanwhile.
+    /// `None` when it is already under way.
+    pub fn begin_self_update(&self) -> Result<Option<oneshot::Receiver<()>>, String> {
+        let mut data = self.data();
+        if data.jobs.contains_key(SELF) {
+            return Ok(None);
+        }
+        if !data.jobs.is_empty() {
+            return Err("Wait until the other apps are done, then try again.".into());
+        }
+        let (cancel, cancelled) = oneshot::channel();
+        data.jobs.insert(SELF.into(), Some(cancel));
+        Ok(Some(cancelled))
+    }
+
+    /// From here on a job can no longer be stopped. `false` if it just was.
+    pub fn commit(&self, id: &str) -> bool {
+        self.data()
+            .jobs
+            .get_mut(id)
+            .and_then(Option::take)
+            .is_some()
+    }
+
+    pub fn end_self_update(&self) {
+        self.data().jobs.remove(SELF);
     }
 
     pub fn cancel(&self, id: &str) -> Result<(), String> {
@@ -607,34 +677,29 @@ impl Hub {
         &self,
         app: &CatalogApp,
         platform: Platform,
+        open: IfOpen,
         cancelled: oneshot::Receiver<()>,
     ) -> Result<(), String> {
+        // Not worth downloading what cannot be installed yet.
+        if open == IfOpen::Wait && self.is_open(app).await {
+            return Ok(());
+        }
         let (release, file) = tokio::select! {
             _ = cancelled => return Ok(()),
             fetched = self.fetch(app, platform) => fetched?,
         };
         // From here on it can no longer be stopped.
-        if self
-            .data()
-            .jobs
-            .get_mut(&app.id)
-            .and_then(Option::take)
-            .is_none()
-        {
+        if !self.commit(&app.id) {
             let _ = tokio::fs::remove_file(&file).await;
             return Ok(());
         }
         let _turn = self.system.lock().await;
-        let step = if platform == Platform::Android {
-            Step::Confirm
-        } else {
-            Step::Install
-        };
-        self.progress(&app.id, step, 0, 0);
-        let result = self.place(app, &file, &release).await;
+        let result = self.replace(app, platform, open, &file, &release).await;
         let _ = tokio::fs::remove_file(&file).await;
         self.rescan(app).await;
-        result?;
+        if !result? {
+            return Ok(());
+        }
 
         let version = release.version.clone();
         let mut data = self.data();
@@ -657,6 +722,53 @@ impl Hub {
         }
         data.store.installed_now(app, &version, now());
         Ok(())
+    }
+
+    /// Closes the app if it is open, puts the new version in its place and starts
+    /// it again. `false` when it was left for later.
+    async fn replace(
+        &self,
+        app: &CatalogApp,
+        platform: Platform,
+        open: IfOpen,
+        file: &Path,
+        release: &FeedRelease,
+    ) -> Result<bool, String> {
+        // Looked at again: it may have been started during the download.
+        let was_open = self.is_open(app).await;
+        if was_open {
+            match open {
+                IfOpen::Wait => return Ok(false),
+                IfOpen::Refuse => {
+                    return Err(format!(
+                    "{} is open, so nothing was changed. Press Try again to close it and update.",
+                    app.name
+                ))
+                }
+                IfOpen::Close => {
+                    self.progress(&app.id, Step::Close, 0, 0);
+                    let closing = app.clone();
+                    tokio::task::spawn_blocking(move || platform::close(&closing))
+                        .await
+                        .map_err(|_| "Closing stopped unexpectedly. Try again.".to_string())??;
+                }
+            }
+        }
+        let step = if platform == Platform::Android {
+            Step::Confirm
+        } else {
+            Step::Install
+        };
+        self.progress(&app.id, step, 0, 0);
+        let result = self.place(app, file, release).await;
+        // Also after a failure: the old version is still there, and was open.
+        if was_open {
+            self.progress(&app.id, Step::Reopen, 0, 0);
+            if let Err(error) = self.open(&app.id).await {
+                eprintln!("{error}");
+            }
+        }
+        result.map(|()| true)
     }
 
     async fn place(

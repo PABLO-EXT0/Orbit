@@ -31,14 +31,36 @@ function totalText(apps) {
   return (known.length < apps.length ? 'at least ' : '') + mb(sum);
 }
 
-/* p is the last progress event of this app, if any */
+/* p is the last progress event of this app, if any. `at` is when it arrived. */
 function stepText(p) {
   if (p?.step === 'download') return p.total ? `${mb(p.done)} of ${mb(p.total)}` : 'Downloading';
-  return { verify: 'Checking the file', install: 'Installing', confirm: 'Waiting for you' }[p?.step] ?? 'Starting';
+  return { verify: 'Checking the file', close: 'Closing it', install: 'Installing', confirm: 'Waiting for you', reopen: 'Starting it again' }[p?.step] ?? 'Starting';
 }
-function fraction(p) {
-  if (p?.step === 'download') return p.total ? Math.min(1, p.done / p.total) * .9 : 0;
-  return { verify: .92, install: .96, confirm: .98 }[p?.step] ?? 0;
+function fraction(p) { // of the whole update, of which the download is by far the longest part
+  if (p?.step === 'download') return p.total ? Math.min(1, p.done / p.total) * .85 : 0;
+  return { verify: .88, close: .91, install: .94, confirm: .95, reopen: .98 }[p?.step] ?? 0;
+}
+const percent = p => Math.floor(fraction(p) * 100);
+/* It can be stopped until the new version starts to go in */
+const canStop = p => ['start', 'download', 'verify'].includes(p?.step);
+/* The steps of one update, to show which one it is at */
+function stepList(device, { self, closes } = {}) {
+  return [['download', 'Download'], ['verify', 'Check'], closes && ['close', 'Close'],
+    device === 'phone' ? ['confirm', 'You say yes'] : ['install', 'Install'],
+    device !== 'phone' && (self || closes) && ['reopen', self ? 'Restart' : 'Open again']].filter(Boolean);
+}
+const STILL = 10e3;
+/* One sentence on what is going on, so that a slow step does not look stuck */
+function stepHint(p, self, now = Date.now()) {
+  if (p?.step === 'download' && now - p.at > STILL) return 'Nothing has arrived for a while. Still trying.';
+  return {
+    download: 'Downloading. You can stop it.',
+    verify: 'Making sure the file is genuine.',
+    close: 'Asking it to close.',
+    install: 'Putting the new version in place.',
+    confirm: 'Android is asking. Answer its question to go on.',
+    reopen: self ? 'Orbit restarts now. The window closes for a moment.' : 'Opening the new version.',
+  }[p?.step] ?? 'Getting ready.';
 }
 
 /* A note such as "Not released yet.", as a label */
@@ -75,6 +97,10 @@ function checkText(r, orbitUpdate) {
 
 function headline(snap, progress = {}, now = Date.now()) {
   const w = wants(snap), count = s => snap.apps.filter(a => a.status === s).length, busy = count('busy'), failed = count('fail');
+  if (busy === 1) {
+    const app = snap.apps.find(a => a.status === 'busy'), p = progress[app.id];
+    if (p) return [`${app.installed == null ? 'Installing' : 'Updating'} ${app.name}`, `${stepText(p)}, ${percent(p)}%. You can keep using the others.`];
+  }
   if (busy) return ['Working on ' + (busy === 1 ? 'one app' : busy + ' apps'), 'You can keep using the others.'];
   if (snap.checking) return ['Checking', 'Asking GitHub for the newest versions.'];
   if (!snap.online) return ['No internet', 'Your installed apps still open. ' + checkedText(snap.checked_at, now)];
@@ -82,6 +108,7 @@ function headline(snap, progress = {}, now = Date.now()) {
     const n = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][w.length] ?? w.length;
     return [`${n} update${w.length > 1 ? 's' : ''}`, `${listText(w.map(a => a.name))}. ${totalText(w).replace(/^./, c => c.toUpperCase())} to download.`];
   }
+  if (snap.orbit_update) return ['Orbit update', `Orbit ${snap.orbit_update} is ready.`];
   if (failed) return [failed === 1 ? 'One app failed' : failed + ' apps failed', 'Open it to see what to do.'];
   if (snap.checked_at == null) return ['Not checked yet', 'Orbit has not read the app list.'];
   if (!snap.apps.some(isInstalled)) return ['Nothing here yet', 'Pick the first app to install.'];

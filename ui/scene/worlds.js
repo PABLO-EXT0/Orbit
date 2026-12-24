@@ -58,12 +58,14 @@ export function createWorlds(T, count = 9000) {
     g.add(glow(tint, R * 3.4, .2));
     const { mesh, uniforms } = pieces(gen(kind, 100, Math.round(count / 100), 0), R, u);
     g.add(mesh);
-    let clock = R * 7.3, burst = 1;
+    let clock = R * 7.3, burst = 1, push = 0;
     return {
       g, r: R * .95,
-      poke() { burst = Math.max(burst, .75); },
+      // the pieces are pushed apart over a few frames: set all at once, they would jump
+      poke() { push = .75; },
       spin(t, dt, e) {
-        clock += dt * (1.15 + e * 1.5); burst = Math.max(0, burst - dt * 1.7);
+        clock += dt * (1.15 + e * 1.5); if (burst < push) { burst = Math.min(push, burst + dt * 6); if (burst >= push) push = 0; }
+        else { push = 0; burst = Math.max(0, burst - dt * 1.7); }
         uniforms.st.value[0].set(clock % 4000, e, 1, 0);
         uniforms.B.value[0].set(...eul(...TURN[kind](clock)));
         uniforms.G.value[0].set(...eul(Math.sin(t * .5) * .09, Math.sin(t * .37) * .16, 0));

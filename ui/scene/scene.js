@@ -19,7 +19,7 @@ const FOV = 14, HALF = Math.tan(FOV / 2 * Math.PI / 180);
 
 function createHome(root, hooks) {
   let s = null, L = null, mode = null, epoch = 0, act = null, raf = 0, dead = false;
-  const st = { turn: 0, tv: 0, hold: false, drive: null, squeeze: 1, squeezeTo: 1, labels: 1, busy: false, clock: 0, hover: null, nextLife: 1.5 };
+  const st = { turn: 0, tv: 0, hold: false, drive: null, squeeze: 1, squeezeTo: 1, labels: 1, busy: false, clock: 0, hover: null, rested: 0 };
   const W = new Map(); // app id -> what we know about its world
 
   /* ---------- the stage */
@@ -227,8 +227,11 @@ function createHome(root, hooks) {
     // the ring
     const rest = st.hold || st.hover || grip || !home || root.querySelector('.w:focus-visible') ? 0 : L.spin; if (st.drive != null) st.tv = st.drive; else if (!grip?.moved) st.tv += (rest - st.tv) * Math.min(1, dt * (Math.abs(st.tv) > .5 ? 1.5 : 4)); if (!grip?.moved || grip.own) st.turn += st.tv * dt;
     st.squeeze += (st.squeezeTo - st.squeeze) * Math.min(1, dt * 9);
-    // now and then one of the worlds does its trick by itself
-    if (home && !st.busy && (st.nextLife -= dt) < 0) { st.nextLife = 1.6 + Math.random() * 1.6; const up = [...W.values()].filter(w => w.app.status !== 'none' && w.app.status !== 'absent' && w.tt > 3); if (up.length) kick(up[Math.floor(Math.random() * up.length)].app.id, .85); }
+    // While nobody touches anything the worlds take turns waking up, as on the website: a world only
+    // speeds up and settles again. Its pieces are never thrown apart here, which reads as a twitch.
+    const up = [...W.values()].filter(w => w.app.status !== 'none' && w.app.status !== 'absent');
+    st.rested = home && !st.busy && !st.hover && !grip ? st.rested + dt : 0;
+    const q = (st.rested - 3.4) / 2.6, turn = q > 0 && q % 1 < .62 ? up[Math.floor(q) * 3 % up.length] : null;
     mode?.frame?.(dt, t);
     const stale = [...W.values()].filter(w => w.note && t > w.until); if (stale.length) { stale.forEach(w => { w.note = null; }); s.sync(); }
     const apps = s.snap.apps;
@@ -243,7 +246,8 @@ function createHome(root, hooks) {
       const k = w.r / w.o.r * Math.max(.001, w.show); w.g.position.copy(w.pos); w.g.scale.set(k * (1 - w.sq * .5), k * (1 + w.sq), k * (1 - w.sq * .5)); w.g.visible = w.show > .01;
       w.g.rotation.set(clamp(-w.vel.y / 1400, -.5, .5), clamp(w.vel.x / 900, -.7, .7), clamp(-w.vel.x / 1500, -.4, .4));
       // how awake it is
-      w.tt += dt; const e = w.tt < .15 ? w.tt / .15 : w.tt < 2.6 ? Math.exp(-(w.tt - .15) * 1.9) : 0, act = Math.max(e * w.power, a.status === 'busy' ? .3 : 0, w.more ?? 0), look = w.o.look, f = Math.min(1, dt * 5), hot = st.hover === a.id || me;
+      w.tt += dt; const e = w.tt < .15 ? w.tt / .15 : w.tt < 2.6 ? Math.exp(-(w.tt - .15) * 1.9) : 0; w.energy = lerp(w.energy ?? 0, w === turn ? 1 : 0, 1 - Math.exp(-dt * (w === turn ? 5 : 2.6)));
+      const act = Math.max(e * w.power, w.energy, a.status === 'busy' ? .3 : 0, w.more ?? 0), look = w.o.look, f = Math.min(1, dt * 5), hot = st.hover === a.id || me;
       look.sat.value += ((a.status === 'none' ? (hot ? 1 : .5) : asleep ? (hot ? 1 : .5) : first ? .5 + p * .5 : 1) - look.sat.value) * f; look.bri.value += ((a.status === 'none' ? (hot ? .95 : .62) : asleep ? (hot ? 1 : .72) : 1) - look.bri.value) * f; look.flash.value *= Math.exp(-dt * 5);
       if (w.g.visible) { const pace = asleep && !hot ? .35 : 1; w.t += dt * pace; w.o.spin(w.t, dt * pace, act < .01 ? 0 : act); }
       if (a.status === 'busy' && Math.random() < dt * 16) { const from = w.pos.clone().add(any(w.r * 2.3)); spark(from, w.pos.clone().sub(from).multiplyScalar(1.9), Math.random() < .5 ? '#f3efe9' : cleanColor(a.color), L.R * .13, .5); }
@@ -314,7 +318,7 @@ function createHome(root, hooks) {
     const miss = () => { if (r.dead) return; for (const id of me.got.failed) { const w = W.get(id); if (!w) continue; me.done.add(id); w.note = 'Could not check'; w.until = st.clock + 4; puff(w.pos, 9, '#8aa39f'); shove(id, 0, -90); } s.sync(); };
     mode.run({ ...r, get dead() { return r.dead; }, get got() { return me.got; }, give, miss }).then(() => {
       if (r.dead) return;
-      for (const c of crates.values()) c.free = false; settle(); st.nextLife = 2.5; s.sync();
+      for (const c of crates.values()) c.free = false; settle(); st.rested = 0; s.sync();
     }, e => hooks.fail(e));
   }
   // What the check found. A check Orbit started itself has no report here, only the new snapshot.

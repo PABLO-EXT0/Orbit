@@ -13,7 +13,7 @@ const modules = readdirSync(new URL('scene/', ui)).map(f => 'scene/' + f);
 const load = () => {
   const ctx = vm.createContext({ structuredClone, setTimeout, setInterval, clearInterval });
   vm.runInContext(read('model.js') + read('demo.js') +
-    ';globalThis.out = { mb, cleanColor, dayText, headline, line, action, checkText, stepText, fraction, totalText, demoSnapshot, demoBackend }', ctx);
+    ';globalThis.out = { mb, cleanColor, dayText, headline, line, action, checkText, stepText, fraction, totalText, demoSnapshot, demoBackend, stepList, stepHint, canStop }', ctx);
   return ctx.out;
 };
 const plain = value => JSON.parse(JSON.stringify(value)); // out of the vm's realm
@@ -47,7 +47,7 @@ test('the 3D scene is made of modules that parse and load nothing from outside',
 test('commands carry only app ids and setting names', () => {
   const sent = [...read('core.js').matchAll(/(?:send|call)\('\w+'(?:, ([^)]*))?\)/g)].map(m => m[1]).filter(Boolean);
   assert.ok(sent.length > 5);
-  for (const args of sent) assert.ok(['{ id }', '{ key, value: e.target.checked }'].includes(args), args);
+  for (const args of sent) assert.ok(['{ id }', '{ id, close }', '{ close }', '{ key, value: e.target.checked }'].includes(args), args);
 });
 
 test('the demo shows every status on both devices, in the shape of types.rs', () => {
@@ -77,7 +77,10 @@ test('headlines', () => {
   const { demoSnapshot, headline } = load();
   assert.equal(headline(demoSnapshot('updates', 'pc'))[0], 'Two updates');
   assert.equal(headline(demoSnapshot('first', 'pc'))[0], 'Nothing here yet');
-  assert.equal(headline(demoSnapshot('states', 'pc'))[0], 'Working on one app');
+  const busy = demoSnapshot('states', 'pc');
+  assert.equal(headline(busy)[0], 'Working on one app');
+  assert.deepEqual(plain(headline(busy, { cueform: { step: 'download', done: 1e7, total: 2e7 } })), ['Updating Cueform', '10 MB of 20 MB, 42%. You can keep using the others.']);
+  assert.equal(headline(demoSnapshot('self', 'phone'))[0], 'Two updates');
   const off = headline(demoSnapshot('offline', 'phone'));
   assert.equal(off[0], 'No internet');
   assert.match(off[1], /still open\. Last checked/);
@@ -90,7 +93,7 @@ test('sizes, progress and untrusted values', () => {
   assert.equal(mb(null), 'size unknown');
   assert.equal(totalText(plain([{ size: 5e7 }, { size: null }])), 'at least 50 MB');
   assert.equal(stepText({ step: 'download', done: 5e6, total: 1e7 }), '5.0 MB of 10 MB');
-  assert.equal(fraction({ step: 'download', done: 1e7, total: 1e7 }), .9);
+  assert.equal(fraction({ step: 'download', done: 1e7, total: 1e7 }), .85);
   assert.equal(stepText(undefined), 'Starting');
   assert.equal(cleanColor('red;background:url(x)'), '#8fb8b4');
   assert.equal(dayText('<b>'), '');
@@ -137,6 +140,21 @@ test('what a check found, in words', () => {
   assert.match(checkText({ ...report, failed: ['Ledger'] }), /^Could not check Ledger\./);
   assert.match(checkText({ ...report, limited: true, limited_until: 1798000000 }), /^Checked\. No app updates\. GitHub's limit .* after \d\d:\d\d\.$/);
   assert.equal(headline({ ...demoSnapshot('updates', 'pc'), checking: true })[0], 'Checking');
+});
+
+test('the steps of an update, and what is said at each', () => {
+  const { stepList, stepHint, stepText, fraction, canStop } = load();
+  const names = (...a) => plain(stepList(...a)).map(s => s[1]).join(', ');
+  assert.equal(names('pc'), 'Download, Check, Install');
+  assert.equal(names('pc', { closes: true }), 'Download, Check, Close, Install, Open again');
+  assert.equal(names('pc', { self: true }), 'Download, Check, Install, Restart');
+  assert.equal(names('phone', { self: true }), 'Download, Check, You say yes');
+  const order = ['start', 'download', 'verify', 'close', 'install', 'reopen'].map(step => fraction({ step, done: 1, total: 1 }));
+  assert.deepEqual(order, [...order].sort());
+  assert.equal(stepText({ step: 'reopen' }), 'Starting it again');
+  assert.match(stepHint({ step: 'download', at: 0 }, false, 11e3), /Nothing has arrived/);
+  assert.match(stepHint({ step: 'download', at: 0 }, false, 1e3), /Downloading/);
+  assert.ok(canStop({ step: 'download' }) && !canStop({ step: 'install' }) && !canStop(undefined));
 });
 
 test('the demo check is running until it answers', async () => {

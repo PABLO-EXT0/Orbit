@@ -36,13 +36,29 @@ const stroke = (d, size, width = 2) => h('svg', { width: size, height: size, vie
 function act(s, app, cls = '') {
   const [command, label] = action(app, s.snap.device), c = `act ${app.status} ${cls}`;
   if (app.status === 'none') return h('span', { class: c }, label);
-  if (app.status === 'busy') return h('button', { class: c, 'data-do': 'cancel', 'data-id': app.id, 'aria-label': 'Cancel ' + app.name },
-    h('i', { class: 'fill', 'data-p': app.id }), h('span', { 'data-pt': app.id }, stepText(s.progress[app.id])));
+  // An install reports its progress; removing and going back do not, and cannot be stopped.
+  if (app.status === 'busy') return h('button', { class: c, 'data-do': 'cancel', 'data-id': app.id, 'data-stop': app.id, 'aria-label': 'Stop ' + app.name, disabled: !canStop(s.progress[app.id]) }, s.progress[app.id] ? 'Stop' : 'Working');
   return h('button', { class: c, 'data-do': command, 'data-id': app.id, disabled: !command }, label);
 }
 function allButton(s, cls = '') {
   const n = s.snap.apps.filter(hasUpdate).length;
   return n && s.snap.online ? h('button', { class: 'act all ' + cls, 'data-do': 'all' }, n > 1 ? 'Update all' : 'Update now') : null;
+}
+
+/* How far an update is: the number, a bar, the steps and a sentence. tick() keeps it current. */
+function tracker(s, id, self = false) {
+  const closes = s.closing.has(id) || ['close', 'reopen'].includes(s.progress[id]?.step);
+  return h('div', { class: 'track', 'data-track': id },
+    h('div', { class: 'track-top' }, h('b', { 'data-pct': id }), h('span', { 'data-pt': id })),
+    h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Update progress', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { 'data-p': id })),
+    h('ol', null, stepList(s.snap.device, { self, closes }).map(([step, label]) => h('li', { 'data-step': step }, label))),
+    h('p', { 'data-hint': id }));
+}
+const tracked = (s, app) => app.status === 'busy' && s.progress[app.id] ? tracker(s, app.id) : null;
+function orbitNews(s) {
+  const { orbit_update: v, online } = s.snap;
+  return v && h('div', { class: 'about' }, h('span', null, h('b', null, `Orbit ${v} is out`), h('small', null, s.snap.device === 'phone' ? 'Android closes Orbit to update it.' : 'Orbit restarts after updating.')),
+    h('button', { class: 'act', 'data-do': 'self', disabled: !online }, 'Update Orbit'));
 }
 
 /* aria-disabled rather than disabled, so the button keeps the focus while it works */
@@ -76,6 +92,7 @@ function appPage(s, app) {
       here && app.status !== 'ok' && soft('open', 'Open'),
       here && device === 'pc' && app.has_previous && soft('rollback', 'Go back'),
       here && !app.system && h('button', { class: 'round', 'data-do': 'remove', 'data-id': app.id, 'aria-label': 'Remove ' + app.name }, stroke(G.bin, 22))),
+    tracked(s, app),
     fail(app),
     // unless the button already says it
     app.note && action(app, device)[1] !== noteText(app) && h('p', { class: 'note' }, app.note),
@@ -97,12 +114,13 @@ function updatesPage(s) {
   const [title, text] = headline({ ...s.snap, checking }, s.progress);
   return [
     h('header', { class: 'page-head' }, h('div', null, h('h2', null, title), h('p', null, text)), h('div', { class: 'head-act' }, refreshButton(), allButton(s, 'big'))),
+    orbitNews(s),
     h('div', { class: 'rows' }, rows.length ? rows.map(a => h('article', { class: 'row' }, icon(a, 52),
       h('div', { class: 'row-t' },
         h('h3', null, h('button', { 'data-do': 'app', 'data-id': a.id }, a.name)),
         h('p', null, `${a.installed ? a.installed + ' to ' : ''}${a.newest ?? 'newest'}, ${mb(a.size)}`),
         fail(a)),
-      act(s, a), notes(a.releases[0]?.notes.slice(0, 3) ?? [])))
+      act(s, a), tracked(s, a) ?? notes(a.releases[0]?.notes.slice(0, 3) ?? [])))
       : h('p', { class: 'empty' }, online ? 'New versions show up here with what changed and how big they are.' : 'Connect to the internet to check for new versions.')),
     log.length > 0 && h('h3', { class: 'sub' }, 'Installed lately'),
     log.length > 0 && h('ul', { class: 'log' }, log.map(e => {
@@ -127,9 +145,7 @@ function settingsPage(s) {
     h('div', { class: 'about' }, h('span', null, h('b', null, 'Orbit ' + orbit_version),
       h('small', null, online ? checkedText(checked_at) : 'No internet. ' + checkedText(checked_at))),
       h('button', { class: 'act soft', 'data-do': 'check', 'aria-disabled': String(s.isChecking()) }, s.isChecking() ? 'Checking' : 'Check now')),
-    s.snap.orbit_update && h('div', { class: 'about' }, h('span', null, h('b', null, `Orbit ${s.snap.orbit_update} is out`),
-      h('small', null, 'Orbit restarts after updating.')),
-      h('button', { class: 'act', 'data-do': 'self', disabled: !online }, 'Update Orbit')),
+    orbitNews(s),
   ];
 }
 
@@ -139,7 +155,7 @@ const focusKey = e => e?.dataset && [e.dataset.do ?? '', e.dataset.id ?? '', e.d
 
 class Screen {
   constructor(el, backend) {
-    Object.assign(this, { el, backend, snap: null, progress: {}, history: {}, checking: false, tab: 'home', app: null, pick: 0, layout: 'pc' });
+    Object.assign(this, { el, backend, snap: null, progress: {}, history: {}, checking: false, tab: 'home', app: null, pick: 0, layout: 'pc', closing: new Set(), self: null });
     el.className = 'screen pc orbit fill'; el.dataset.view = 'home';
     el.append(
       this.scene = h('div', { class: 'scene' }),
@@ -150,11 +166,15 @@ class Screen {
         h('button', { 'data-do': 'tab', 'data-tab': t }, stroke(G[t], 22), h('span', null, t[0].toUpperCase() + t.slice(1)), h('i', { class: 'badge' })))),
       this.back = h('button', { class: 'back', 'data-do': 'back', 'aria-label': 'Back' }, stroke(G.back, 22)),
       this.sheet = h('div', { class: 'sheet', hidden: true }),
+      this.launch = h('div', { class: 'sheet launch', hidden: true }),
       this.toast = h('div', { class: 'toast', role: 'status' }));
     this.refresh.hidden = true;
     el.onclick = e => { const b = e.target.closest('[data-do]'); if (b && !this.dragged) this.do(b.dataset.do, b.dataset); this.dragged = false; };
     el.onchange = e => { const key = e.target.dataset.set; if (key) this.send('set_setting', { key, value: e.target.checked }).then(ok => ok || this.sync()); };
-    document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.snap) this.stepBack(); });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || !this.snap) return;
+      if (!this.self) this.stepBack(); else if (this.self.error) this.hideSelf();
+    });
     addEventListener('popstate', e => this.popped(e.state?.orbit ?? 0));
   }
   /* Android's Back button walks the web view's history, and leaves Orbit when there is none. So there is one
@@ -179,8 +199,14 @@ class Screen {
   async start() {
     let live = false;
     await this.backend.on('state', snap => { live = true; this.update(snap); });
-    await this.backend.on('progress', p => { this.progress[p.id] = p; if (this.snap) this.tick(); });
+    await this.backend.on('progress', p => {
+      const first = !this.progress[p.id];
+      this.progress[p.id] = { ...p, at: Date.now() };
+      // the first one of an app brings up its tracker
+      if (this.snap) first && p.id !== 'orbit' ? this.sync() : this.tick();
+    });
     await this.load(() => live);
+    setInterval(() => this.tick(), 2000); // to say when a download has gone quiet
   }
   async load(overtaken = () => false) {
     try { const snap = await this.backend.call('snapshot'); if (!overtaken()) this.update(snap); }
@@ -190,10 +216,27 @@ class Screen {
     }
   }
   update(snap) {
+    const before = this.snap, done = [];
+    if (!before) this.welcome(snap.orbit_version);
     this.snap = snap; this.nav.hidden = false; this.refresh.hidden = false;
-    for (const id in this.progress) if (!snap.apps.some(a => a.id === id && a.status === 'busy')) delete this.progress[id];
+    for (const id in this.progress) {
+      const app = snap.apps.find(a => a.id === id);
+      if (id === 'orbit' || app?.status === 'busy') continue;
+      const was = before?.apps.find(a => a.id === id);
+      if (app?.status === 'ok' && was?.status === 'busy') done.push(was.installed == null ? `${app.name} is installed.` : `${app.name} is updated to ${app.installed}.`);
+      delete this.progress[id]; this.closing.delete(id);
+    }
+    if (done.length) this.say(done.join(' '));
     if (this.app && !this.find(this.app)) this.app = null;
     this.sync();
+  }
+  /* After Orbit updated itself, say that it worked */
+  welcome(version) {
+    try {
+      const old = localStorage.getItem('orbit.version');
+      localStorage.setItem('orbit.version', version);
+      if (old && old !== version) this.say(`Orbit is updated to ${version}.`);
+    } catch { /* nothing is kept here, so nothing is said */ }
   }
   setLayout(layout) {
     this.layout = layout;
@@ -225,7 +268,8 @@ class Screen {
     el.toggleAttribute('data-checking', checking);
     const [title, text] = headline(snap, this.progress), n = wants(this.snap).length;
     const asking = Home.asking(); // the living worlds are still being handed their answers
-    this.hud.replaceChildren(...(asking ? [h('h1', null, 'Checking'), h('p', { role: 'status' }, asking)] : [h('h1', null, title), h('p', null, text), allButton(this) ?? '']));
+    const own = snap.orbit_update && snap.online ? h('button', { class: 'act soft', 'data-do': 'self' }, 'Update Orbit') : null;
+    this.hud.replaceChildren(...(asking ? [h('h1', null, 'Checking'), h('p', { role: 'status' }, asking)] : [h('h1', null, title), h('p', { 'data-head': true }, text), h('div', { class: 'hud-act' }, allButton(this), own)]));
     for (const b of this.nav.children) {
       b.setAttribute('aria-current', !app && b.dataset.tab === tab ? 'page' : 'false');
       if (b.dataset.tab === 'updates') b.querySelector('.badge').textContent = n || '';
@@ -233,8 +277,8 @@ class Screen {
     const key = view + app + this.pick, keep = key === this.key ? this.panel.scrollTop : 0;
     const page = view === 'app' ? appPage(this, this.find(app)) : view === 'updates' ? updatesPage(this) : view === 'settings' ? settingsPage(this) : [];
     this.panel.replaceChildren(...page.filter(Boolean));
-    this.panel.scrollTop = keep; this.key = key; this.panel.inert = view === 'home'; this.hud.inert = view !== 'home';
-    this.refresh.inert = view !== 'home' || !this.sheet.hidden;
+    this.panel.scrollTop = keep; this.key = key; this.panel.inert = view === 'home' || !!this.self; this.hud.inert = view !== 'home' || !!this.self;
+    this.refresh.inert = view !== 'home' || !this.sheet.hidden || !!this.self;
     Home.sync(this); this.tick(); this.trail();
     for (const b of el.querySelectorAll('.refresh, .moon')) setChecking(b, checking);
     if (focused) {
@@ -244,12 +288,24 @@ class Screen {
     }
   }
   tick() { // called on every step of a download, so it touches as little as possible
-    for (const a of this.snap.apps) {
-      if (a.status !== 'busy') continue;
-      const p = this.progress[a.id], id = CSS.escape(a.id);
-      this.el.querySelectorAll(`[data-p="${id}"]`).forEach(e => e.style.setProperty('--p', fraction(p)));
-      this.el.querySelectorAll(`[data-pt="${id}"]`).forEach(e => e.textContent = stepText(p));
+    if (!this.snap) return;
+    const busy = this.snap.apps.filter(a => a.status === 'busy').map(a => a.id);
+    for (const key of this.self ? [...busy, 'orbit'] : busy) {
+      const p = this.progress[key], id = CSS.escape(key), self = key === 'orbit';
+      const all = q => this.el.querySelectorAll(q);
+      all(`[data-p="${id}"]`).forEach(e => e.style.setProperty('--p', fraction(p)));
+      all(`[data-pt="${id}"]`).forEach(e => e.textContent = stepText(p));
+      all(`[data-pct="${id}"]`).forEach(e => e.textContent = percent(p) + '%');
+      all(`[data-hint="${id}"]`).forEach(e => { const t = stepHint(p, self); if (e.textContent !== t) e.textContent = t; });
+      all(`[data-stop="${id}"]`).forEach(e => { e.disabled = !canStop(p); });
+      all(`[data-track="${id}"]`).forEach(track => {
+        track.querySelector('.bar').setAttribute('aria-valuenow', percent(p));
+        const steps = [...track.querySelectorAll('li')], at = Math.max(0, steps.findIndex(li => li.dataset.step === p?.step));
+        steps.forEach((li, i) => { li.className = i < at ? 'done' : i === at ? 'now' : ''; });
+      });
     }
+    const head = this.hud.querySelector('[data-head]');
+    if (head && busy.length === 1) head.textContent = headline(this.snap, this.progress)[1];
   }
   say(t) { this.toast.textContent = t; this.toast.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => this.toast.classList.remove('on'), Math.max(3200, t.length * 60)); }
   /* Commands carry app ids and setting names only */
@@ -269,12 +325,59 @@ class Screen {
     this.sheet.hidden = true; this.yes = null; this.behind(false); this.sync();
     [...this.el.querySelectorAll('button')].find(b => focusKey(b) === this.opener && !b.closest('[inert]'))?.focus({ preventScroll: true });
   }
-  /* "Ask before big downloads": a size that is not known counts as big */
-  download(apps, title, run) {
+  /* Asks first when an app is open and has to be closed, and before a big download (a size that is not known
+     counts as big). A phone's installer closes the app by itself. */
+  async download(apps, title, run) {
     if (!this.snap.online) return this.say('There is no internet. Nothing was changed.');
-    if (this.snap.settings.ask && apps.some(a => a.size == null || a.size > BIG))
-      this.ask(title, `The download is ${totalText(apps)}. This counts against your internet quota.`, 'Not now', 'Download', run);
-    else run();
+    if (this.looking) return;
+    this.looking = true;
+    let open = [];
+    try { if (this.snap.device === 'pc') open = await this.backend.call('running') ?? []; }
+    catch { /* an app that is open is then left alone, and says so */ }
+    finally { this.looking = false; }
+    const shut = apps.filter(a => open.includes(a.id)), big = this.snap.settings.ask && apps.some(a => a.size == null || a.size > BIG);
+    if (!shut.length && !big) return run(false);
+    const names = listText(shut.map(a => a.name)), one = shut.length === 1, it = one ? 'it' : 'them';
+    const text = [
+      shut.length && `${names} ${one ? 'is' : 'are'} open. Orbit downloads first, then closes ${it}, updates and opens ${it} again. Save or finish what ${one ? 'it is' : 'they are'} doing.`,
+      big && `The download is ${totalText(apps)}. This counts against your internet quota.`,
+    ].filter(Boolean).join(' ');
+    this.ask(shut.length ? `Close ${names} and update?` : title, text, 'Not now', shut.length ? 'Close and update' : 'Download', () => {
+      for (const a of shut) this.closing.add(a.id);
+      run(shut.length > 0);
+    });
+  }
+  /* Orbit's own update has the whole window: it ends by restarting */
+  async selfUpdate() {
+    if (this.self && !this.self.error) return;
+    this.self = { to: this.snap.orbit_update };
+    delete this.progress.orbit;
+    this.showSelf();
+    try {
+      await this.backend.call('update_self');
+      this.hideSelf(); // still here: it was stopped, or Android was told no
+    } catch (e) {
+      if (!this.self) return;
+      this.self.error = typeof e === 'string' ? e : 'Orbit could not update itself. The version you have still works.';
+      this.showSelf();
+    }
+  }
+  showSelf() {
+    const { to, error } = this.self, phone = this.snap.device === 'phone';
+    const title = error ? 'Orbit was not updated' : `Updating Orbit${to ? ' to ' + to : ''}`;
+    this.launch.replaceChildren(h('div', { class: 'card', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+      !error && h('div', { class: 'orbiting', 'data-p': 'orbit', 'aria-hidden': 'true' }, h('i', { class: 'ring' }), h('i', { class: 'world' }), h('i', { class: 'path' })),
+      h('h3', null, title),
+      error ? h('p', { class: 'fail', role: 'alert' }, error) : [tracker(this, 'orbit', true),
+        h('small', null, phone ? 'Android closes Orbit to update it. Open it again when that is done.' : 'Leave Orbit open. It restarts by itself.')],
+      h('div', { class: 'card-act' }, error
+        ? [h('button', { class: 'act soft', 'data-do': 'self-close' }, 'Close'), h('button', { class: 'act', 'data-do': 'self-retry' }, 'Try again')]
+        : h('button', { class: 'act soft', 'data-do': 'cancel', 'data-id': 'orbit', 'data-stop': 'orbit', disabled: !canStop(this.progress.orbit) }, 'Stop'))));
+    this.launch.hidden = false; this.behind(true); this.sync();
+    this.launch.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
+  }
+  hideSelf() {
+    this.self = null; delete this.progress.orbit; this.launch.hidden = true; this.behind(false); this.sync();
   }
   async history_of(id) {
     if (this.find(id).releases.length) return;
@@ -297,11 +400,13 @@ class Screen {
     }
     else if (k === 'pick') { this.pick = +v.k; this.sync(); }
     else if (k === 'open') this.send('open', { id }).then(ok => ok && this.say(`Opening ${app.name}.`));
-    else if (k === 'install') this.download([app], `${app.status === 'absent' ? 'Install' : 'Update'} ${app.name}?`, () => this.send('install', { id }));
-    else if (k === 'all') this.download(wants(this.snap), 'Update everything?', () => this.send('update_all'));
+    else if (k === 'install') this.download([app], `${app.status === 'absent' ? 'Install' : 'Update'} ${app.name}?`, close => this.send('install', { id, close }));
+    else if (k === 'all') this.download(wants(this.snap), 'Update everything?', close => this.send('update_all', { close }));
     else if (k === 'cancel') this.send('cancel', { id }).then(ok => ok && this.say('Stopped. Nothing was changed.'));
     else if (k === 'check') this.check();
-    else if (k === 'self') { this.say('Downloading the new Orbit.'); this.send('update_self'); }
+    else if (k === 'self') this.ask('Update Orbit?', this.snap.device === 'phone' ? 'Orbit downloads the new version and Android asks you to confirm. Android then closes Orbit: open it again.' : 'Orbit downloads the new version, installs it and restarts by itself.', 'Not now', 'Update', () => this.selfUpdate());
+    else if (k === 'self-retry') this.selfUpdate();
+    else if (k === 'self-close') this.hideSelf();
     else if (k === 'rollback') this.ask(`Go back to the previous ${app.name}?`, 'The version you have now is replaced.', 'Stay', 'Go back', () => this.send('rollback', { id }));
     else if (k === 'remove') this.ask(`Remove ${app.name}?`, [this.snap.device === 'pc' ? 'Its settings and files stay on this PC.' : 'Android also deletes what the app saved on this phone.', app.remove_note].filter(Boolean).join(' '), 'Keep it', 'Remove', () => this.send('remove', { id }), 'bad');
     else if (k === 'yes' || k === 'no') { const run = this.yes; this.close(); if (k === 'yes') run?.(); }

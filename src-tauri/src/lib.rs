@@ -67,6 +67,7 @@ pub fn run() {
             commands::check,
             commands::install,
             commands::update_all,
+            commands::running,
             commands::cancel,
             commands::open,
             commands::remove,
