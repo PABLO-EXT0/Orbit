@@ -623,11 +623,15 @@ jobs:
           RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
           REPO: ${{ github.repository }}
         run: |
+          # GitHub can serve the replaced latest.json for minutes after an upload,
+          # so both URLs share 10 minutes to serve this release.
+          DEADLINE=$((SECONDS + 600))
           check_feed() {
             local url="$1"
             local out="$RUNNER_TEMP/feed.json"
-            for attempt in 1 2 3 4 5; do
-              if curl -fsSL "$url" -o "$out" && python3 -I - "$out" "$RELEASE_VERSION" "$url" <<'PY'
+            local attempt=1
+            while true; do
+              if curl -fsSL --max-time 30 "$url" -o "$out" && python3 -I - "$out" "$RELEASE_VERSION" "$url" <<'PY'
           import json, sys
           path, version, url = sys.argv[1:4]
           with open(path, encoding="utf-8") as fh:
@@ -647,8 +651,12 @@ jobs:
               then
                 return 0
               fi
-              echo "Attempt $attempt failed for $url; retrying in 10s" >&2
-              sleep 10
+              if [ "$SECONDS" -ge "$DEADLINE" ]; then
+                break
+              fi
+              echo "Attempt $attempt failed for $url; retrying in 20s" >&2
+              attempt=$((attempt + 1))
+              sleep 20
             done
             echo "Feed check failed: $url" >&2
             return 1
