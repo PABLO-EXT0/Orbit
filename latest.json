@@ -1,0 +1,20 @@
+{
+  "version": "0.1.1",
+  "notes": "- Merge pull request #4 from PABLO-EXT0/claude/project-thread-t7eg93 (fb21ff4)\n- fix: keep phone Home names and planets on screen and readable (b31cd79)\n- Merge pull request #3 from PABLO-EXT0/claude/project-thread-t7eg93 (6e760e8)\n- feat: add Boxcar's Android app with its pinned certificate (54ae137)\n- Merge pull request #2 from PABLO-EXT0/claude/project-thread-t7eg93 (4afc1e8)\n- fix: Android build, installer re-check before elevation, stricter AppImage proof (79b1626)\n- feat: living 3D planets on Home, with the wind-up refresh (98b69af)\n- merge: refresh button with the locked feed (505d7fa)\n- feat: add a refresh button and show Lastgig and Boxcar properly (aa1bf24)\n- feat(release): pin the APK certificate and lock the update feed (113ec44)",
+  "pub_date": "2026-12-24T02:38:30Z",
+  "platforms": {
+    "linux-x86_64": {
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.1/Orbit_0.1.1_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdmhtczJNelN6ZVI1TEpqd28zaE91ZE5Vbm54UXo3UktZYm1ScG9HclNLaWkyN3U4UWFPWGJkQi9UMnV5QTB6WkhFNG9zZ3BReHlWNC9YNStvTHFia0FnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDc5OTA5CWZpbGU6T3JiaXRfMC4xLjFfYW1kNjQuQXBwSW1hZ2UKMm1lSWtobXkzb3hNVFByUG8rMTAwaFN2bEY5WHVoTnF3ZlRFMzNXZ2Rib1VtdCt5L3ozczc3TlpLdnRBTkZpYmFSSUhvRXBUNjREeXU4VEtoS1RvREE9PQo="
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.1/Orbit_0.1.1_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnFwMVdEeERMQ1BabStpSVd5QkNtSXlhWmVIUnprZWFRWDhSekRCaFhyVk5WZXJJOHI5cE5JdjdQd09TajczSGhaMjQ0OEdJYzU2bSt2RU5jZlFQWVFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDc5OTEwCWZpbGU6T3JiaXRfMC4xLjFfeDY0LXNldHVwLmV4ZQpHYzhtT2QrYnV6a2lESjBDd3NnLzk3Uk8yY1crdk1TMWh0NFVLQTJ0UkpBTldQT3RFNU5xZVgzV2QzS1JDS1IwNFd5cDU5NkZYdHZVNTQ5QXFjZEFBZz09Cg=="
+    },
+    "android-aarch64": {
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.1/Orbit-0.1.1-android-arm64.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdmhwMnJEbGtQc1QvVHB3Ty9LMitQMWh6OFZFaUJZekQvYXpKQ3dKZVBEZGZ6ZEJxbTdsNnBBTnFETytRZ283SUtDZjAyUFhiWHJhNUxqbE8rWGJhWmdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDc5OTEwCWZpbGU6T3JiaXQtMC4xLjEtYW5kcm9pZC1hcm02NC5hcGsKQ1YxektWRzRuZGpEbWdlTUV2SUZIL0V4WnFpem1JWSs1eGV5emJtT24zalFVMlc3aW8zM2RJTS9hbkFFdUY2d1g0NVNMbjNSejBvb2RCRmlsVTVQQXc9PQo=",
+      "sha256": "b64f19954fb67ad6d72c0773c3133349ef195903f1c53ca63cc60e1d4d543c21"
+    }
+  }
+}
