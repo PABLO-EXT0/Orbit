@@ -739,10 +739,12 @@ impl Hub {
         if was_open {
             match open {
                 IfOpen::Wait => return Ok(false),
-                IfOpen::Refuse => return Err(format!(
+                IfOpen::Refuse => {
+                    return Err(format!(
                     "{} is open, so nothing was changed. Press Try again to close it and update.",
                     app.name
-                )),
+                ))
+                }
                 IfOpen::Close => {
                     self.progress(&app.id, Step::Close, 0, 0);
                     let closing = app.clone();
