@@ -27,21 +27,22 @@ function createHome(root, hooks) {
   const gl = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   let ratio = Math.min(devicePixelRatio || 1, 2);
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(FOV, 1, 10, 20000);
-  const key = new T.DirectionalLight(0xffffff, 3.1), rim = new T.DirectionalLight(0x9fe8e0, 1.4);
+  const key = new T.DirectionalLight(0xffffff, 3.1), rim = new T.DirectionalLight(0xc9ccff, 1.4);
   key.position.set(-6, 7, 6); rim.position.set(7, -3, -5);
-  scene.add(new T.HemisphereLight(0xffffff, 0x2a5560, 1.3), key, rim);
-  const { worlds, glow, plain } = createWorlds(T);
+  scene.add(new T.HemisphereLight(0xffffff, 0x3a3d4c, 1.3), key, rim);
+  const { worlds, glow, plain, ball: pieceBall } = createWorlds(T, Math.min(innerWidth, innerHeight) < 600 ? 6000 : 9000);
 
   /* ---------- your device, in the middle */
   const sun = { g: new T.Group(), off: V(), vel: V(), sq: 0, sv: 0, r: 50, at: V() };
   {
-    const ball = new T.Mesh(new T.SphereGeometry(1, 48, 32), plain('#e9f1e6', { roughness: .42 }));
+    // a plain ball of pieces behind the face
+    const ball = pieceBall('#f3efe9', 1400);
     const cv = document.createElement('canvas'); cv.width = cv.height = 320; sun.cv = cv; sun.tex = new T.CanvasTexture(cv); sun.tex.colorSpace = T.SRGBColorSpace;
     const face = new T.Mesh(new T.PlaneGeometry(1.75, 1.75), new T.MeshBasicMaterial({ map: sun.tex, transparent: true, depthWrite: false })); face.position.z = 1.02;
-    const g = glow('#c8fff0', 5, .5); sun.g.add(g, ball, face); scene.add(sun.g);
+    const g = glow('#f3efe9', 5, .22); sun.g.add(g, ball, face); scene.add(sun.g);
   }
   function drawDevice(device) {
-    const c = sun.cv.getContext('2d', { willReadFrequently: true }); c.clearRect(0, 0, 320, 320); c.strokeStyle = c.fillStyle = '#0b3b40'; c.lineCap = c.lineJoin = 'round';
+    const c = sun.cv.getContext('2d', { willReadFrequently: true }); c.clearRect(0, 0, 320, 320); c.strokeStyle = c.fillStyle = '#14161c'; c.lineCap = c.lineJoin = 'round';
     c.save(); c.translate(160 - 60, 50); c.scale(5, 5); c.lineWidth = 1.8; c.stroke(new Path2D(device === 'pc' ? 'M5 5h14v10H5zM2.500 19h19' : 'M8 3h8v18H8zM11 18h2')); c.restore();
     c.font = '700 44px "Instrument Sans",system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(device === 'pc' ? 'This PC' : 'This phone', 160, 220); sun.tex.needsUpdate = true;
   }
@@ -91,8 +92,6 @@ function createHome(root, hooks) {
     measureRing(); sun.r = L.R * (pc ? .72 : .82); sun.at.set(L.cx, L.cy, 0);
     moon.r = pc ? clamp(30 * u, 22, 38) : 25; moon.at.set(w / 2 - (pc ? 92 : 68), h / 2 - (pc ? 80 : 70), 0);
     cam.aspect = w / h; cam.position.z = L.D; cam.near = L.D - 1500; cam.far = L.D + 1500; cam.updateProjectionMatrix(); gl.setPixelRatio(ratio); gl.setSize(w, h, false);
-    const cv = root.querySelector('.stars'), x = cv.getContext('2d', { willReadFrequently: true }); cv.width = w * 2; cv.height = h * 2; let r = 7; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647;
-    for (let i = 0; i < w * h / 3700; i++) { x.globalAlpha = .25 + rnd() * .75; x.fillStyle = i % 9 ? '#fff' : '#ffb52e'; const z = .8 + rnd() * rnd() * 3.4; x.beginPath(); x.arc(rnd() * w * 2, rnd() * h * 2, z, 0, 7); x.fill(); }
     const svg = root.querySelector('.rings'); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
     svg.querySelectorAll('ellipse').forEach((e, i) => { const f = i ? 1.07 : .93; e.setAttribute('rx', L.a * f); e.setAttribute('ry', L.b * f); e.setAttribute('transform', `translate(${w / 2 + L.cx} ${h / 2 - L.cy}) rotate(${-phi * 180 / Math.PI})`); });
     const hub = root.querySelector('.moon'); hub.style.transform = `translate(${w / 2 + moon.at.x}px,${h / 2 - moon.at.y}px)`; hub.style.setProperty('--m', moon.r + 'px');
@@ -129,7 +128,7 @@ function createHome(root, hooks) {
   function shove(id, x, y, sq = -.22) { const w = W.get(id); w.vel.x += x; w.vel.y += y; w.sv += sq * 14; }
   function arrive(id, fresh, dir = V(0, -1, 0)) { // a parcel lands on its world
     const w = W.get(id), c = cleanColor(w.app.color); shove(id, dir.x * (fresh ? 320 : 150), dir.y * (fresh ? 320 : 150), fresh ? -.42 : -.2);
-    if (fresh) { w.tt = 9; kick(id); w.o.look.flash.value = .55; burst(w.pos, ['#ffb52e', '#fff4dc', c], 34, 260, L.R * .13); } else burst(w.pos, ['#dff5ef', c], 8, 130, L.R * .09);
+    if (fresh) { w.tt = 9; kick(id); w.o.look.flash.value = .55; burst(w.pos, ['#f3efe9', '#fff4dc', c], 34, 260, L.R * .13); } else burst(w.pos, ['#dff5ef', c], 8, 130, L.R * .09);
     w.el.classList.remove('seen', 'fresh'); void w.el.offsetWidth; w.el.classList.add(fresh ? 'fresh' : 'seen');
   }
   function ball(color) {
@@ -176,7 +175,7 @@ function createHome(root, hooks) {
   }
   function mount(screen) {
     s = screen;
-    root.replaceChildren(h('canvas', { class: 'stars' }), h('svg', { class: 'rings' }, h('ellipse'), h('ellipse', { class: 'far' })), canvas,
+    root.replaceChildren(h('svg', { class: 'rings' }, h('ellipse'), h('ellipse', { class: 'far' })), canvas,
       h('button', { class: 'moon', 'data-do': 'check' }, h('i'), h('span', null, stroke('M20 11a8 8 0 1 0-2.300 6.200M20 5v6h-6', 17, 2.4), h('b', null, 'Refresh'))),
       h('button', { class: 'core', 'data-do': 'check', tabindex: -1, 'aria-hidden': 'true' }));
     watch = new ResizeObserver(() => { if (s.el.classList.contains('live')) measure(); }); watch.observe(s.el);
@@ -247,7 +246,7 @@ function createHome(root, hooks) {
       w.tt += dt; const e = w.tt < .15 ? w.tt / .15 : w.tt < 2.6 ? Math.exp(-(w.tt - .15) * 1.9) : 0, act = Math.max(e * w.power, a.status === 'busy' ? .3 : 0, w.more ?? 0), look = w.o.look, f = Math.min(1, dt * 5), hot = st.hover === a.id || me;
       look.sat.value += ((a.status === 'none' ? (hot ? 1 : .5) : asleep ? (hot ? 1 : .5) : first ? .5 + p * .5 : 1) - look.sat.value) * f; look.bri.value += ((a.status === 'none' ? (hot ? .95 : .62) : asleep ? (hot ? 1 : .72) : 1) - look.bri.value) * f; look.flash.value *= Math.exp(-dt * 5);
       if (w.g.visible) { const pace = asleep && !hot ? .35 : 1; w.t += dt * pace; w.o.spin(w.t, dt * pace, act < .01 ? 0 : act); }
-      if (a.status === 'busy' && Math.random() < dt * 16) { const from = w.pos.clone().add(any(w.r * 2.3)); spark(from, w.pos.clone().sub(from).multiplyScalar(1.9), Math.random() < .5 ? '#ffb52e' : cleanColor(a.color), L.R * .13, .5); }
+      if (a.status === 'busy' && Math.random() < dt * 16) { const from = w.pos.clone().add(any(w.r * 2.3)); spark(from, w.pos.clone().sub(from).multiplyScalar(1.9), Math.random() < .5 ? '#f3efe9' : cleanColor(a.color), L.R * .13, .5); }
       // its name and state
       const z = L.D / (L.D - w.pos.z), y = w.pos.y * z; let x = w.pos.x * z;
       // a phone is narrow: the refresh may not fling a planet over its edge

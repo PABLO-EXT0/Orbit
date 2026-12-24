@@ -1,10 +1,15 @@
-.orbit{--ground:#04262b;--ink:#f3f7f4;--paper:#04262b;--head:'League Gothic',Impact,sans-serif;--hw:400;--body:'Instrument Sans',system-ui,sans-serif;--btn:#ffb52e;--btn-ink:#241600;--soft:#ffffff1f;--tile:#ffffff12;--r:24px;--card:#0b3b40;--h1:76px;--h2:60px}
-.orbit .scene{background:radial-gradient(60% 70% at 64% 48%,#0f6a69 0,#0a474b 38%,#04262b 78%)}
-.orbit.phone .scene{background:radial-gradient(95% 50% at 50% 53%,#0f6a69 0,#0a474b 45%,#04262b 85%)}
+.orbit{--ground:#101218;--ink:#f3f7f4;--paper:#101218;--head:'Instrument Sans',system-ui,sans-serif;--hw:600;--hs:-.045em;--body:'Instrument Sans',system-ui,sans-serif;--btn:#f3efe9;--btn-ink:#14161c;--soft:#ffffff1f;--tile:#ffffff12;--r:24px;--card:#1b1e27;--h1:54px;--h2:44px}
+/* The website's space: one soft color in the middle. An app's page takes its color, always dark. */
+@property --mid{syntax:'<color>';inherits:true;initial-value:#232633}
+.orbit{--mid:#232633;transition:--mid .6s}
+.orbit .scene{background:radial-gradient(70% 80% at 64% 48%,var(--mid) 0,#101218 80%)}
+.orbit.phone .scene{background:radial-gradient(110% 58% at 50% 50%,var(--mid) 0,#101218 85%)}
+.orbit[data-app=vortexmc]{--mid:#4a2f1f}.orbit[data-app=ledger]{--mid:#4d2d22}.orbit[data-app=cueform]{--mid:#272f55}.orbit[data-app=grabbit]{--mid:#372651}
+.orbit[data-app=vidsize]{--mid:#163f38}.orbit[data-app=lastgig]{--mid:#47282a}.orbit[data-app=boxcar]{--mid:#173a4d}.orbit[data-app=sleeve]{--mid:#4a2533}
 .orbit canvas,.orbit .rings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .orbit .rings ellipse{fill:none;stroke:#fff;stroke-width:1.5;opacity:.38;transition:opacity .5s}.orbit .rings .far{stroke-dasharray:2 9;stroke-linecap:round;opacity:.4}
 .orbit[data-view=app] .rings ellipse{opacity:.06}
-.orbit .sun{position:absolute;left:0;top:0;width:128px;height:128px;margin:-64px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,#e9efe6 30%,#a9c0b6 66%,#5f8580 100%);box-shadow:0 0 70px #c8fff055;display:grid;place-items:center;text-align:center;color:#0b3b40;transition:opacity .4s}
+.orbit .sun{position:absolute;left:0;top:0;width:128px;height:128px;margin:-64px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fff 0,#eeedf0 30%,#b9bac4 66%,#6c6e7c 100%);box-shadow:0 0 70px #f3efe933;display:grid;place-items:center;text-align:center;color:#14161c;transition:opacity .4s}
 .orbit .sun b{display:block;font-size:14px;line-height:1.1}.orbit.phone .sun{width:92px;height:92px;margin:-46px}.orbit.phone .sun svg{width:30px;height:30px}.orbit.phone .sun b{font-size:13px}
 .orbit .w{position:absolute;left:0;top:0;width:0;height:0;color:inherit;will-change:transform;--s:200px}
 .orbit.phone .w{--s:130px}
@@ -13,12 +18,12 @@
 .orbit .w img{position:absolute;width:var(--s);height:var(--s);left:calc(var(--s)/-2);top:calc(var(--s)/-2);transition:filter .6s,opacity .4s}
 .orbit .w .halo{position:absolute;inset:calc(var(--s)/-2);width:var(--s);height:var(--s);border-radius:50%;background:radial-gradient(circle,var(--c) 0,transparent 66%);opacity:.32;transition:opacity .5s}
 .orbit .w svg{position:absolute;width:calc(var(--s)*1.12);height:calc(var(--s)*1.12);left:calc(var(--s)*-.56);top:calc(var(--s)*-.56);transform:rotate(-90deg);opacity:0}
-.orbit .w svg circle{fill:none;stroke:#ffffff2e;stroke-width:2}.orbit .w svg .go{stroke:#ffb52e;stroke-dasharray:100;stroke-dashoffset:calc(100 - 100*var(--p,0));stroke-linecap:round}
+.orbit .w svg circle{fill:none;stroke:#ffffff2e;stroke-width:2}.orbit .w svg .go{stroke:#f3efe9;stroke-dasharray:100;stroke-dashoffset:calc(100 - 100*var(--p,0));stroke-linecap:round}
 .orbit .w.busy svg{opacity:1}
-.orbit .tag{position:absolute;top:calc(var(--s)*.44);left:-90px;width:180px;text-align:center;line-height:1.15;text-shadow:0 1px 8px #04262b,0 0 2px #04262b;transition:opacity .3s}
+.orbit .tag{position:absolute;top:calc(var(--s)*.44);left:-90px;width:180px;text-align:center;line-height:1.15;text-shadow:0 1px 8px #101218,0 0 2px #101218;transition:opacity .3s}
 .orbit .tag b{display:block;font:400 34px/1 var(--head)}.orbit.phone .tag b{font-size:25px}
 .orbit .tag span{display:inline-block;margin-top:4px;font-size:16px}.orbit.phone .tag span{font-size:14.500px}.orbit .w.busy .tag{top:calc(var(--s)*.58)}
-.orbit .w.update .tag span{background:#ffb52e;color:#241600;border-radius:12px;padding:3px 10px;font-weight:700;text-shadow:none}
+.orbit .w.update .tag span{background:#f3efe9;color:#14161c;border-radius:12px;padding:3px 10px;font-weight:700;text-shadow:none}
 .orbit .w.absent .art{filter:saturate(.35) brightness(.72)}.orbit .w.none .art{filter:grayscale(1) brightness(.42);opacity:.8}
 .orbit .w.absent .halo,.orbit .w.none .halo{opacity:0}.orbit .w.none .tag{opacity:.75}
 .orbit .w:hover .art,.orbit .w:focus-visible .art{filter:none}
@@ -27,14 +32,14 @@
 .orbit .w:focus-visible .halo{opacity:.85}
 .orbit[data-view=app] .w .tag{opacity:0}.orbit:not([data-view=home]) .w:not(.me){opacity:0;pointer-events:none}.orbit .w{transition:opacity .4s}.orbit:not([data-view=home]) .sun{opacity:0!important}.orbit[data-view=app] .rings{opacity:0}
 .orbit:not([data-view=home]) .rings{opacity:.15}
-.orbit .hud{left:56px;top:54px;width:270px}.orbit .hud h1{font-size:92px}.orbit .hud p{font-size:17px}
-.orbit.phone .hud{left:22px;right:22px;top:26px;width:auto}.orbit.phone .hud h1{font-size:56px}.orbit.phone .hud p{margin:6px 0 12px;font-size:15px;max-width:210px}.orbit.phone .hud .all{position:absolute;right:0;bottom:-6px}
-.orbit.pc nav{left:50px;bottom:34px;background:#021a1e;border-radius:28px;padding:5px}.orbit nav button{border-radius:24px}.orbit nav [aria-current=page]{background:#f3f7f4;color:#04262b}
-.orbit.phone nav{background:#021a1e}.orbit.phone nav [aria-current=page]{background:none;color:#ffb52e}
+.orbit .hud{left:56px;top:54px;width:270px}.orbit .hud h1{font-size:46px}.orbit .hud p{font-size:17px}
+.orbit.phone .hud{left:22px;right:22px;top:26px;width:auto}.orbit.phone .hud h1{font-size:40px}.orbit.phone .hud p{margin:6px 0 12px;font-size:15px;max-width:210px}.orbit.phone .hud .all{position:absolute;right:0;bottom:-6px}
+.orbit.pc nav{left:50px;bottom:34px;background:#07080b;border-radius:28px;padding:5px}.orbit nav button{border-radius:24px}.orbit nav [aria-current=page]{background:#f3f7f4;color:#101218}
+.orbit.phone nav{background:#07080b}.orbit.phone nav [aria-current=page]{background:#ffffff1f;color:#f3efe9}
 .orbit.pc .panel{right:0;top:0;bottom:0;width:470px;padding:64px 48px 40px 10px}
 .orbit.pc:is([data-view=updates],[data-view=settings]) .panel{left:450px;right:auto;width:680px;padding:64px 6px 50px}
 .orbit.phone .panel{inset:0 0 72px;padding:26px 20px}.orbit.phone[data-view=app] .panel{top:min(318px,40%);padding-top:4px}
-.orbit.phone{--h1:56px;--h2:48px}
+.orbit.phone{--h1:40px;--h2:36px}
 /* Refresh: on Home it floats in the corner, on Updates it sits in the page's head */
 .screen .refresh{width:46px;height:46px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--soft)}
 .screen>.refresh{position:absolute;z-index:5;right:24px;top:24px}.screen>.refresh[hidden],.screen:not([data-view=home])>.refresh{display:none}
@@ -50,6 +55,27 @@
 .orbit.phone.many .sun{width:76px;height:76px;margin:-38px}.orbit.phone.many .sun svg{width:24px;height:24px}.orbit.phone.many .sun b{font-size:11.5px}
 @media(max-width:380px){.orbit.phone.fill .hud h1{font-size:46px}.orbit.phone.fill .hud p{max-width:170px}}
 /* The screen fills the window. Below 700 px wide it is the phone version. */
-body{margin:0;background:#04262b;overflow:hidden}
+body{margin:0;background:#101218;overflow:hidden}
 .screen.fill{width:100vw;height:100vh;height:100dvh}
 @media(max-width:1100px){.orbit.pc.fill .hud{width:220px}.orbit.pc.fill .hud h1{font-size:68px}.orbit.pc.fill .panel{width:400px;padding-right:24px}.orbit.pc.fill:is([data-view=updates],[data-view=settings]) .panel{left:0;right:0;width:auto;padding:64px 32px 120px}}
+
+/* Each app's name in its own lettering, as on the website. --k evens out how big they look */
+@font-face{font-family:'Name Silkscreen';src:url(fonts/silkscreen.woff2);font-display:swap}
+.orbit .w[data-id=vortexmc] .tag b,.orbit[data-app=vortexmc] .app-head h2{font-family:'Name Silkscreen',sans-serif;font-weight:400;letter-spacing:-.07em;--k:0.68}
+@font-face{font-family:'Name Fredoka';src:url(fonts/fredoka.woff2);font-display:swap}
+.orbit .w[data-id=ledger] .tag b,.orbit[data-app=ledger] .app-head h2{font-family:'Name Fredoka',sans-serif;font-weight:400;letter-spacing:-.03em;--k:0.82}
+@font-face{font-family:'Name Archivo';src:url(fonts/archivo.woff2);font-display:swap}
+.orbit .w[data-id=cueform] .tag b,.orbit[data-app=cueform] .app-head h2{font-family:'Name Archivo',sans-serif;font-weight:400;letter-spacing:-.04em;--k:0.72}
+@font-face{font-family:'Name Bowlby One';src:url(fonts/bowlby-one.woff2);font-display:swap}
+.orbit .w[data-id=grabbit] .tag b,.orbit[data-app=grabbit] .app-head h2{font-family:'Name Bowlby One',sans-serif;font-weight:400;letter-spacing:-.03em;--k:0.7}
+@font-face{font-family:'Name Outfit';src:url(fonts/outfit.woff2);font-display:swap}
+.orbit .w[data-id=vidsize] .tag b,.orbit[data-app=vidsize] .app-head h2{font-family:'Name Outfit',sans-serif;font-weight:400;letter-spacing:-.05em;--k:0.84}
+@font-face{font-family:'Name Young Serif';src:url(fonts/young-serif.woff2);font-display:swap}
+.orbit .w[data-id=lastgig] .tag b,.orbit[data-app=lastgig] .app-head h2{font-family:'Name Young Serif',sans-serif;font-weight:400;letter-spacing:-.03em;--k:0.78}
+@font-face{font-family:'Name Lilita One';src:url(fonts/lilita-one.woff2);font-display:swap}
+.orbit .w[data-id=boxcar] .tag b,.orbit[data-app=boxcar] .app-head h2{font-family:'Name Lilita One',sans-serif;font-weight:400;letter-spacing:-.01em;--k:0.86}
+.orbit .w[data-id=sleeve] .tag b,.orbit[data-app=sleeve] .app-head h2{font-family:'League Gothic',sans-serif;font-weight:400;letter-spacing:0em;--k:1}
+.orbit .w[data-id] .tag b{font-size:calc(var(--name,30px)*var(--k,1));white-space:nowrap;width:max-content;margin-inline:auto}
+.orbit .w .tag b{display:block}
+.orbit[data-app] .app-head h2{font-size:calc(var(--h2)*var(--k,1))}
+.orbit.phone .w[data-id] .tag b,.orbit.pc.many .w[data-id] .tag b{--name:25px}.orbit.phone.many:not(.live) .w[data-id] .tag b{--name:18px}

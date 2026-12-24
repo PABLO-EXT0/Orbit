@@ -23,19 +23,16 @@ const Stills = (() => {
   }
   // Neighbours in the list sit apart on the ring; works for any number of apps
   const slot = (i, n) => n % 2 ? i * 2 % n : i;
-  function backdrop(s) { // stars and rings, drawn again only when the window changes size
-    const o = s.L = layout(s), { W, H } = o, cv = s.stills.querySelector('canvas'), c = cv.getContext('2d', { willReadFrequently: true });
-    s.stills.style.setProperty('--k', o.k); cv.width = W * 2; cv.height = H * 2;
+  function backdrop(s) { // the rings, drawn again only when the window changes size
+    const o = s.L = layout(s), { W, H } = o;
+    s.stills.style.setProperty('--k', o.k);
     s.stills.querySelector('.rings').setAttribute('viewBox', `0 0 ${W} ${H}`);
     s.stills.querySelectorAll('.rings ellipse').forEach((e, i) => { const r = i ? o.far : o.near; e.setAttribute('cx', o.cx); e.setAttribute('cy', o.cy); e.setAttribute('rx', r[0]); e.setAttribute('ry', r[1]); });
     s.stills.querySelector('.sun').style.transform = `translate(${o.cx}px,${o.cy}px)`;
-    let r = 7; const rnd = () => (r = r * 16807 % 2147483647) / 2147483647;
-    for (let i = 0; i < W * H / 3700; i++) { c.globalAlpha = .25 + rnd() * .75; c.fillStyle = i % 9 ? '#fff' : '#ffb52e'; const z = .8 + rnd() * rnd() * 3.4; c.beginPath(); c.arc(rnd() * W * 2, rnd() * H * 2, z, 0, 7); c.fill(); }
   }
   const turn = s => { if (s.o) s.o.turn = s.layout === 'pc' ? .42 : -.95; };
   function mount(s) {
-    s.stills.replaceChildren(h('canvas'),
-      h('svg', { class: 'rings' }, h('ellipse'), h('ellipse', { class: 'far' })),
+    s.stills.replaceChildren(h('svg', { class: 'rings' }, h('ellipse'), h('ellipse', { class: 'far' })),
       h('div', { class: 'sun' }, h('div')));
     s.o = { worlds: new Map(), hover: false };
     turn(s);

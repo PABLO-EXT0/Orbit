@@ -2,16 +2,16 @@
    so a .w is only a hit area, a ring and a name. */
 .orbit .scene>.layer{position:absolute;inset:0}
 .orbit.live .scene{touch-action:none;cursor:grab}.orbit.live .scene:active{cursor:grabbing}
-.orbit.live .stars,.orbit.live .gl,.orbit.live .rings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.orbit.live .gl,.orbit.live .rings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .orbit.live .rings ellipse{opacity:.3}
 .orbit.live[data-view=app] .rings{opacity:0}
 .orbit.live .w{--R:50px;--x:0px;--o:1;transition:none}.orbit.live.phone .w{--s:0}
 .orbit.live .w .hit{position:absolute;width:calc(var(--R)*1.9);height:calc(var(--R)*1.9);left:calc(var(--R)*-.95);top:calc(var(--R)*-.95);border-radius:50%}
 .orbit.live .w svg{width:calc(var(--R)*2.2);height:calc(var(--R)*2.2);left:calc(var(--R)*-1.1);top:calc(var(--R)*-1.1);transition:opacity .3s}
 .orbit.live .w .tag,.orbit.live .w.busy .tag{top:calc(var(--R)*.8 + var(--y,0px));left:calc(-90px + var(--x));opacity:var(--o);transition:none}
-.orbit.live.phone .tag b{font-size:24px;width:max-content;margin-inline:auto}.orbit.live.phone .tag span{font-size:14px;margin-top:2px}.orbit.live .w.none .tag b,.orbit.live .w.none .tag span{opacity:.75}
+.orbit.live.phone .tag b{width:max-content;margin-inline:auto}.orbit.live.phone .tag span{font-size:14px;margin-top:2px}.orbit.live .w.none .tag b,.orbit.live .w.none .tag span{opacity:.75}
 /* a name crossing your device in the middle */
-.orbit.live.phone .w.over .tag b,.orbit.live.phone .w.over:not(.update,.fail,.wait) .tag span{background:#04262bd9;box-shadow:0 0 0 3px #04262bd9;border-radius:4px}
+.orbit.live.phone .w.over .tag b,.orbit.live.phone .w.over:not(.update,.fail,.wait) .tag span{background:#101218d9;box-shadow:0 0 0 3px #101218d9;border-radius:4px}
 .orbit.live .w.wait .tag span{background:#ffffff24;color:#f3f7f4;border-radius:12px;padding:2px 10px;font-weight:500;text-shadow:none;animation:wait 1s ease-in-out infinite alternate}
 .orbit.live .w:focus-visible .hit{outline:3px solid #fff;outline-offset:2px}
 .orbit.live .w.fresh .tag span{animation:fresh .7s cubic-bezier(.2,1.8,.4,1)}.orbit.live .w.seen .tag span{animation:seen .5s ease-out}
@@ -21,12 +21,12 @@
 .screen.orbit.live>.refresh{display:none}
 .screen.orbit .moon{position:absolute;left:0;top:0;width:0;height:0;z-index:25}
 .orbit .moon i{position:absolute;width:88px;height:calc(var(--m)*2 + 60px);left:-44px;top:calc(var(--m)*-1.3)}
-.orbit .moon span{position:absolute;top:calc(var(--m)*1.62);left:-60px;width:120px;display:flex;justify-content:center;align-items:center;gap:6px;font-size:15px;text-shadow:0 1px 6px #04262b}
+.orbit .moon span{position:absolute;top:calc(var(--m)*1.62);left:-60px;width:120px;display:flex;justify-content:center;align-items:center;gap:6px;font-size:15px;text-shadow:0 1px 6px #101218}
 .orbit .moon span b{font-weight:700}.orbit .moon svg{flex:none}.screen.orbit .moon:focus-visible{outline:0}.orbit .moon:focus-visible span{outline:3px solid #fff;outline-offset:3px;border-radius:8px}
 .orbit.asking .moon svg{animation:spin 1s linear infinite}
 .orbit.live:not([data-view=home]) :is(.moon,.core){opacity:0;pointer-events:none}
-.orbit.live.pc .hud h1{font-size:76px}
-.orbit.live.phone .hud{right:120px}.orbit.live.phone .hud h1{font-size:50px;padding-right:0}.orbit.live.phone .hud p{max-width:none;margin:4px 0 10px}.orbit.live.phone .hud .all{position:relative;right:auto;bottom:auto}
+.orbit.live.pc .hud h1{font-size:46px}
+.orbit.live.phone .hud{right:120px}.orbit.live.phone .hud h1{font-size:38px;padding-right:0}.orbit.live.phone .hud p{max-width:none;margin:4px 0 10px}.orbit.live.phone .hud .all{position:relative;right:auto;bottom:auto}
 .orbit.live.pc.fill .hud{left:44px;top:46px;width:260px}
-@media(max-width:1100px){.orbit.live.pc.fill .hud{width:200px}.orbit.live.pc.fill .hud h1{font-size:64px}}
+@media(max-width:1100px){.orbit.live.pc.fill .hud{width:200px}.orbit.live.pc.fill .hud h1{font-size:38px}}
 .orbit.live.phone[data-view=app] .panel{top:min(308px,40%)}

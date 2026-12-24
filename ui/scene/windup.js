@@ -13,10 +13,10 @@ const wait = async (r, sec, f) => { do await r.tween(sec, f); while (!r.got); };
 export function windup(k) {
   const { st, sun, moon, crates, W } = k, g = new T.Group(), dial = new T.Group(); k.scene.add(g); g.add(dial); const N = 28, m4 = new T.Matrix4(), c = new T.Color();
   const ring = new T.Mesh(new T.TorusGeometry(1.36, .075, 14, 80), k.plain('#c98a2e', { metalness: .35, roughness: .3 })), pegs = new T.InstancedMesh(new T.BoxGeometry(.07, .2, .1), new T.MeshBasicMaterial({ color: '#fff' }), N);
-  for (let i = 0; i < N; i++) { const a = i / N * TAU; pegs.setMatrixAt(i, m4.compose(V(Math.sin(a) * 1.62, Math.cos(a) * 1.62, 0), new T.Quaternion().setFromAxisAngle(V(0, 0, 1), -a), V(1, 1, 1))); pegs.setColorAt(i, c.set('#3f7f7c')); }
+  for (let i = 0; i < N; i++) { const a = i / N * TAU; pegs.setMatrixAt(i, m4.compose(V(Math.sin(a) * 1.62, Math.cos(a) * 1.62, 0), new T.Quaternion().setFromAxisAngle(V(0, 0, 1), -a), V(1, 1, 1))); pegs.setColorAt(i, c.set('#4a4d5c')); }
   const handle = new T.Group(), arm = new T.Mesh(new T.CylinderGeometry(.09, .09, .5, 12), k.plain('#c98a2e', { metalness: .35, roughness: .3 })), knob = new T.Mesh(new T.SphereGeometry(.24, 24, 18), k.plain('#ffcf6a', { roughness: .25 })); arm.position.y = 1.58; knob.position.y = 1.86; handle.add(arm, knob); dial.add(ring, handle); g.add(pegs);
   let charge = 0, angle = 0, a0 = 0, holding = false, lit = -1, speed = 0; const ang = p => Math.atan2(p.x - sun.at.x, p.y - sun.at.y);
-  const light = () => { const n = Math.round(charge * N); if (n === lit) return; if (n > lit && holding) sun.sv -= .9; lit = n; for (let i = 0; i < N; i++) pegs.setColorAt(i, c.set(i < n ? '#ffcf6a' : '#3f7f7c')); pegs.instanceColor.needsUpdate = true; };
+  const light = () => { const n = Math.round(charge * N); if (n === lit) return; if (n > lit && holding) sun.sv -= .9; lit = n; for (let i = 0; i < N; i++) pegs.setColorAt(i, c.set(i < n ? '#ffcf6a' : '#4a4d5c')); pegs.instanceColor.needsUpdate = true; };
   const wind = d => { const before = charge; charge = clamp(charge + d / (TAU * 1.1)); const real = (charge - before) * TAU * 1.1; angle += real; st.turn -= real * .22; st.squeezeTo = 1 - .17 * charge; return real; };
   // a phone is narrow: the wide sweep out of the depot runs along its edge instead of leaving it
   const inside = p => { const L = k.L; if (L.pc) return; const lim = (L.w / 2 - L.R * .4) * (L.D - p.z) / L.D; p.x = clamp(p.x, -lim, lim); };
@@ -37,7 +37,7 @@ export function windup(k) {
       sun.sv = 9; st.squeezeTo = 1.07; await r.tween(.55, n => { let_go(n); st.drive = speed = top * smooth(n); st.labels = 1 - n; });
       await wait(r, .45, () => { angle -= .02; });
       if (!r.got.ok) { // the spring slips
-        await r.tween(.28, n => { st.drive = speed = top * (1 - n); }); speed = 0; st.squeezeTo = .9; k.puff(sun.at.clone().add(V(0, sun.r, 40)), 10, '#8aa39f'); sun.sv = -10; await r.tween(.7, n => { st.drive = -1.6 * Math.sin(n * Math.PI * 3) * (1 - n); st.labels = n; }); return;
+        await r.tween(.28, n => { st.drive = speed = top * (1 - n); }); speed = 0; st.squeezeTo = .9; k.puff(sun.at.clone().add(V(0, sun.r, 40)), 10, '#9a9ca8'); sun.sv = -10; await r.tween(.7, n => { st.drive = -1.6 * Math.sin(n * Math.PI * 3) * (1 - n); st.labels = n; }); return;
       }
       // the whirl pulls everything out of GitHub at once
       const list = r.got.list.filter(id => W.has(id));
