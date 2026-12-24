@@ -85,7 +85,7 @@ function createHome(root, hooks) {
     }
     const left = bh - label - u * (2 * ey + 2 * R0 * .9), c = Math.cos(phi), n = Math.sin(phi);
     L = { w, h, pc, a: a0 * u, b: b0 * u, R: R0 * u, c, n, cx: (box.l + box.r) / 2 - w / 2, cy: h / 2 - (box.t + left / 2 + u * (ey + R0 * .9)), D: h / 2 / HALF,
-      spin: pc ? .05 : .06, focus: pc ? V(w * .288 - w / 2, h * .034, 60) : V(0, h / 2 - Math.min(172, h * .215), 60), focusR: pc ? Math.min(w * .19, h * .33) : Math.min(w * .32, 122, h * .15), room: room().join() };
+      spin: pc ? .05 : .06, focus: pc ? V(w * .288 - w / 2, h * .034, 60) : V(0, h / 2 - Math.min(172, h * .215), 60), focusR: pc ? Math.min(w * .19, h * .33) : Math.min(w * .32, 122, h * .15), floor: h - s.nav.offsetHeight, room: room().join() };
     measureRing(); sun.r = L.R * (pc ? .72 : .82); sun.at.set(L.cx, L.cy, 0);
     moon.r = pc ? clamp(30 * u, 22, 38) : 25; moon.at.set(w / 2 - (pc ? 92 : 68), h / 2 - (pc ? 80 : 70), 0);
     cam.aspect = w / h; cam.position.z = L.D; cam.near = L.D - 1500; cam.far = L.D + 1500; cam.updateProjectionMatrix(); gl.setPixelRatio(ratio); gl.setSize(w, h, false);
@@ -114,6 +114,15 @@ function createHome(root, hooks) {
   }
 
   /* ---------- worlds */
+  // Each name and state line as drawn, so its place on the screen is known without asking every frame.
+  // Told again after new words, a new text size or a late font.
+  const sizes = new ResizeObserver(list => {
+    for (const { target } of list) {
+      const w = W.get(target.closest('.w')?.dataset.id); if (!w) continue;
+      w.box = [...target.parentNode.children].map(e => ({ w: e.offsetWidth, top: e.offsetTop, h: e.offsetHeight }));
+      if (L && !L.pc && w.x != null) w.el.style.setProperty('--x', (w.dx = inside(w, w.dx ?? 0)).toFixed(1) + 'px'); // before this is painted
+    }
+  });
   function kick(id, power = 1) { const w = W.get(id); if (!w || w.tt < 1) return; w.tt = 0; w.power = power; w.o.poke(); }
   function shove(id, x, y, sq = -.22) { const w = W.get(id); w.vel.x += x; w.vel.y += y; w.sv += sq * 14; }
   function arrive(id, fresh, dir = V(0, -1, 0)) { // a parcel lands on its world
@@ -132,6 +141,7 @@ function createHome(root, hooks) {
     root.append(el); const o = Object.hasOwn(worlds, app.id) ? worlds[app.id] : ball(cleanColor(app.color)), g = new T.Group(); g.add(o.g); scene.add(g);
     el.onpointerenter = e => { if (e.pointerType === 'mouse') { st.hover = app.id; kick(app.id, .7); } }; el.onpointerleave = () => { if (st.hover === app.id) st.hover = null; };
     const w = { app, el, o, g, pos: V(), off: V(), vel: V(), sq: 0, sv: 0, t: Math.random() * 20, tt: 9, power: 1, out: null, foc: 0, show: 1, spin: 0, was: app.status, roll: 0 };
+    for (const part of el.querySelector('.tag').children) sizes.observe(part, { box: 'border-box' });
     W.set(app.id, w); crates.get(app.id) ?? crate(app.id, cleanColor(app.color)); return w;
   }
   /* ---------- called by the screen whenever something changed */
@@ -176,7 +186,7 @@ function createHome(root, hooks) {
   }
   let watch = null;
   function destroy() {
-    reset(); dead = true; cancelAnimationFrame(raf); watch?.disconnect();
+    reset(); dead = true; cancelAnimationFrame(raf); watch?.disconnect(); sizes.disconnect();
     removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
     gl.dispose(); root.replaceChildren();
   }
@@ -237,9 +247,13 @@ function createHome(root, hooks) {
       if (w.g.visible) { const pace = asleep && !hot ? .35 : 1; w.t += dt * pace; w.o.spin(w.t, dt * pace, act < .01 ? 0 : act); }
       if (a.status === 'busy' && Math.random() < dt * 16) { const from = w.pos.clone().add(any(w.r * 2.3)); spark(from, w.pos.clone().sub(from).multiplyScalar(1.9), Math.random() < .5 ? '#ffb52e' : cleanColor(a.color), L.R * .13, .5); }
       // its name and state
-      const z = L.D / (L.D - w.pos.z), x = w.pos.x * z, y = w.pos.y * z, half = L.pc ? 92 : 62; w.el.style.transform = `translate(${(L.w / 2 + x).toFixed(1)}px,${(L.h / 2 - y).toFixed(1)}px)`;
-      w.el.style.setProperty('--R', w.r.toFixed(1) + 'px'); w.el.style.setProperty('--x', clamp(0, half - L.w / 2 - x, L.w / 2 - half - x).toFixed(1) + 'px'); w.el.style.setProperty('--o', (st.labels * (1 - w.foc)).toFixed(2)); w.el.style.zIndex = w.foc > .05 ? 50 : Math.round(near * 20) + 1;
+      const z = L.D / (L.D - w.pos.z), y = w.pos.y * z; let x = w.pos.x * z;
+      // a phone is narrow: the refresh may not fling a planet over its edge
+      if (!L.pc && w.foc < .05) { const lim = Math.max(0, L.w / 2 - w.r - 1); x = clamp(x, -lim, lim); w.g.position.x = w.pos.x = x / z; }
+      w.x = L.w / 2 + x; w.y = L.h / 2 - y; w.el.style.transform = `translate(${(L.w / 2 + x).toFixed(1)}px,${(L.h / 2 - y).toFixed(1)}px)`;
+      w.el.style.setProperty('--R', w.r.toFixed(1) + 'px'); w.el.style.setProperty('--o', (st.labels * (1 - w.foc)).toFixed(2)); w.el.style.zIndex = w.foc > .05 ? 50 : Math.round(near * 20) + 1;
     });
+    labels(dt);
     // your device
     if (!sun.held) { sun.vel.addScaledVector(sun.off, -240 * dt).multiplyScalar(Math.exp(-7 * dt)); sun.off.addScaledVector(sun.vel, dt); }
     sun.sv += (-220 * sun.sq - 10 * sun.sv) * dt; sun.sq = clamp(sun.sq + sun.sv * dt, -.4, .4); sun.show = lerp(sun.show ?? 1, home ? 1 : 0, Math.min(1, dt * 8));
@@ -257,6 +271,36 @@ function createHome(root, hooks) {
       if (q.t < q.max) { q.t += dt; q.v.y += q.g * dt; q.v.multiplyScalar(Math.exp(-1.6 * dt)); q.p.addScaledVector(q.v, dt); }
       const k = clamp(q.t / q.max), z = q.t >= q.max ? 0 : q.size * (q.grow ? (1 + k * 1.6) * (1 - k * k) : 1 - k * k); cubes.setMatrixAt(i, mm.compose(q.p, qq.setFromEuler(ee.set(q.t * 5 + i, q.t * 4, 0)), vv.setScalar(z * sun.show)));
     }); cubes.instanceMatrix.needsUpdate = true;
+  }
+
+  /* ---------- where the names go: under their planet, inside the screen and, on a phone, off each other */
+  const inside = (w, dx) => { const half = Math.max(0, ...(w.box ?? []).map(b => b.w)) / 2 + 3; return clamp(dx, half - w.x, L.w - half - w.x); };
+  function labels(dt) {
+    const all = [...W.values()];
+    if (L.pc) { // there is room: only keep them off the sides
+      for (const w of all) { const x = w.x - L.w / 2; w.el.style.setProperty('--x', clamp(0, 92 - L.w / 2 - x, L.w / 2 - 92 - x).toFixed(1) + 'px'); w.el.style.removeProperty('--y'); w.el.classList.remove('over'); }
+      return;
+    }
+    const top = w => w.y + w.r * .8;
+    const seen = all.filter(w => w.box && w.foc < .5), want = new Map(seen.map(w => [w, inside(w, 0)]));
+    for (let pass = 0; pass < 3; pass++) for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++) {
+      const a = seen[i], b = seen[j], apart = a.x + want.get(a) - b.x - want.get(b); let push = 0;
+      for (const p of a.box) for (const q of b.box) {
+        const ox = (p.w + q.w) / 2 + 3 - Math.abs(apart), oy = Math.min(top(a) + p.top + p.h, top(b) + q.top + q.h) - Math.max(top(a) + p.top, top(b) + q.top);
+        if (ox > 0 && oy > 0) push = Math.max(push, ox * Math.min(1, oy / 6));
+      }
+      if (!push) continue;
+      const side = (apart || a.x - b.x) < 0 ? -1 : 1;
+      want.set(a, inside(a, clamp(want.get(a) + side * push / 2, -34, 34))); want.set(b, inside(b, clamp(want.get(b) - side * push / 2, -34, 34)));
+    }
+    const sx = L.w / 2 + sun.g.position.x, sy = L.h / 2 - sun.g.position.y;
+    for (const w of seen) {
+      w.dx = inside(w, lerp(w.dx ?? 0, want.get(w), Math.min(1, dt * 10))); // the edge is never eased past
+      const dy = Math.min(0, L.floor - 2 - top(w) - Math.max(...w.box.map(b => b.top + b.h))); // and nothing sits on the tabs
+      w.el.style.setProperty('--x', w.dx.toFixed(1) + 'px'); w.el.style.setProperty('--y', dy.toFixed(1) + 'px');
+      // some names have to cross your device in the middle: they get a dark backing to stay readable
+      w.el.classList.toggle('over', w.box.some(b => Math.hypot(Math.max(0, Math.abs(w.x + w.dx - sx) - b.w / 2), Math.max(0, top(w) + dy + b.top - sy, sy - top(w) - dy - b.top - b.h)) < sun.r - 4));
+    }
   }
 
   /* ---------- refresh: the wind-up plays for as long as the check does, then hands out its real answer */
