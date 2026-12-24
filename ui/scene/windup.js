@@ -18,6 +18,8 @@ export function windup(k) {
   let charge = 0, angle = 0, a0 = 0, holding = false, lit = -1, speed = 0; const ang = p => Math.atan2(p.x - sun.at.x, p.y - sun.at.y);
   const light = () => { const n = Math.round(charge * N); if (n === lit) return; if (n > lit && holding) sun.sv -= .9; lit = n; for (let i = 0; i < N; i++) pegs.setColorAt(i, c.set(i < n ? '#ffcf6a' : '#3f7f7c')); pegs.instanceColor.needsUpdate = true; };
   const wind = d => { const before = charge; charge = clamp(charge + d / (TAU * 1.1)); const real = (charge - before) * TAU * 1.1; angle += real; st.turn -= real * .22; st.squeezeTo = 1 - .17 * charge; return real; };
+  // a phone is narrow: the wide sweep out of the depot runs along its edge instead of leaving it
+  const inside = p => { const L = k.L; if (L.pc) return; const lim = (L.w / 2 - L.R * .4) * (L.D - p.z) / L.D; p.x = clamp(p.x, -lim, lim); };
   return {
     down(kind, p) { const d = p.distanceTo(sun.at); if (st.busy || !(kind === 'sun' || (kind === 'space' && d < sun.r * 2.3))) return false; holding = true; a0 = ang(p); return true; },
     move(p) { const a = ang(p), d = Math.atan2(Math.sin(a - a0), Math.cos(a - a0)); a0 = a; wind(d); },
@@ -40,7 +42,7 @@ export function windup(k) {
       // the whirl pulls everything out of GitHub at once
       const list = r.got.list.filter(id => W.has(id));
       moon.shake = 8; moon.sv = -8; const start = moon.at.clone().sub(sun.at), r0 = start.length(), b0 = Math.atan2(start.y, start.x);
-      await r.tween(1.25, n => { moon.shake = Math.max(moon.shake, 3 * (1 - n)); list.forEach((id, i) => { const box = crates.get(id), e = clamp(n * 1.5 - i * .07); if (e <= 0) return; if (!box.free) { box.free = true; box.k = 1; } const w = W.get(id), a = b0 - e * 5.2, rr = lerp(r0, k.L.b * .95, smooth(e)), near = smooth(clamp((n - .6) / .4)); box.pos.set(sun.at.x + Math.cos(a) * rr, sun.at.y + Math.sin(a) * rr, 90 + Math.sin(a) * 40).lerp(w.pos.clone().add(V(0, w.r * .9, w.r)), near); if (Math.random() < .3) k.spark(box.pos, V(), '#fff4dc', k.L.R * .08, .35); }); });
+      await r.tween(1.25, n => { moon.shake = Math.max(moon.shake, 3 * (1 - n)); list.forEach((id, i) => { const box = crates.get(id), e = clamp(n * 1.5 - i * .07); if (e <= 0) return; if (!box.free) { box.free = true; box.k = 1; } const w = W.get(id), a = b0 - e * 5.2, rr = lerp(r0, k.L.b * .95, smooth(e)), near = smooth(clamp((n - .6) / .4)); box.pos.set(sun.at.x + Math.cos(a) * rr, sun.at.y + Math.sin(a) * rr, 90 + Math.sin(a) * 40).lerp(w.pos.clone().add(V(0, w.r * .9, w.r)), near); inside(box.pos); if (Math.random() < .3) k.spark(box.pos, V(), '#fff4dc', k.L.R * .08, .35); }); });
       const ride = r.tween(list.length * .27 + .3, () => { for (const id of list) { const box = crates.get(id), w = W.get(id); if (box.free && !box.gone) box.pos.lerp(w.pos.clone().add(V(0, w.r * .95, w.r)), .5); } }), slow = r.tween(list.length * .27, n => { st.drive = speed = lerp(top, k.L.spin, out3(n)); st.labels = smooth(clamp(n * 2.2)); st.squeezeTo = lerp(1.07, 1, n); });
       const order = list.slice().sort((a, b) => W.get(b).pos.z - W.get(a).pos.z);
       for (const id of order) { const box = crates.get(id), w = W.get(id); r.tween(.24, n => { box.gone = true; const from = w.pos.clone().add(V(0, w.r * .95, w.r)); box.pos.lerpVectors(from, w.pos, in2(n)); if (n >= 1) { box.gone = false; r.give(id, V(0, -1, 0)); } }); await r.tween(.27); }
