@@ -163,10 +163,27 @@ class Screen {
     this.refresh.hidden = true;
     el.onclick = e => { const b = e.target.closest('[data-do]'); if (b && !this.dragged) this.do(b.dataset.do, b.dataset); this.dragged = false; };
     el.onchange = e => { const key = e.target.dataset.set; if (key) this.send('set_setting', { key, value: e.target.checked }).then(ok => ok || this.sync()); };
-    document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape' || !this.snap) return;
-      if (!this.sheet.hidden) this.close(); else if (this.app || this.tab !== 'home') this.do('back', {});
-    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && this.snap) this.stepBack(); });
+    addEventListener('popstate', e => this.popped(e.state?.orbit ?? 0));
+  }
+  /* Android's Back button walks the web view's history, and leaves Orbit when there is none. So there is one
+     history entry for each step away from Home: a tab, an app's page, a question. */
+  depth() { return (this.tab !== 'home') + !!this.app + !this.sheet.hidden; }
+  stepBack() { if (!this.sheet.hidden) this.close(); else if (this.app || this.tab !== 'home') this.do('back', {}); }
+  trail() { // make the history as deep as the screen
+    if (this.moving) return;
+    const want = this.depth(), at = history.state?.orbit ?? 0;
+    for (let i = at + 1; i <= want; i++) history.pushState({ orbit: i }, '');
+    if (want < at) { this.moving = true; history.go(want - at); } // answers with a popstate
+  }
+  popped(at) { // the history moved: by trail() above, or by Back
+    if (this.moving) this.moving = false;
+    else if (this.snap) {
+      this.moving = true; // nothing is added while stepping back
+      while (this.depth() > at) this.stepBack();
+      this.moving = false;
+    }
+    this.trail();
   }
   async start() {
     let live = false;
@@ -227,7 +244,7 @@ class Screen {
     this.panel.replaceChildren(...page.filter(Boolean));
     this.panel.scrollTop = keep; this.key = key; this.panel.inert = view === 'home'; this.hud.inert = view !== 'home';
     this.refresh.inert = view !== 'home' || !this.sheet.hidden;
-    Home.sync(this); this.tick();
+    Home.sync(this); this.tick(); this.trail();
     for (const b of el.querySelectorAll('.refresh, .moon')) setChecking(b, checking);
     if (focused) {
       const all = [...inside.querySelectorAll('button:not(:disabled), input')];
@@ -254,7 +271,7 @@ class Screen {
     const cancel = h('button', { class: 'act soft', 'data-do': 'no' }, no);
     this.sheet.replaceChildren(h('div', { class: 'card', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       h('h3', null, title), h('p', null, text), h('div', null, cancel, h('button', { class: 'act ' + cls, 'data-do': 'yes' }, yes))));
-    this.sheet.hidden = false; this.yes = run; this.behind(true); cancel.focus({ preventScroll: true });
+    this.sheet.hidden = false; this.yes = run; this.behind(true); this.trail(); cancel.focus({ preventScroll: true });
   }
   behind(inert) { for (const e of [this.scene, this.hud, this.refresh, this.panel, this.nav, this.back]) e.inert = inert; }
   close() {
