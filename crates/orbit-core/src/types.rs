@@ -98,6 +98,8 @@ pub struct App {
     pub error: Option<String>,
     /// A line for the app's page, such as that there is no release yet.
     pub note: Option<String>,
+    /// Installed but signed with another key: it has to be removed before an update.
+    pub old_copy: bool,
     /// Added to the question before removing.
     pub remove_note: Option<String>,
     /// Installed by the system's package manager: Orbit can only open it.
@@ -208,6 +210,7 @@ mod tests {
                 "releases": [{"version": "1.3.4", "date": "2026-12-22", "notes": ["A new look."]}],
                 "error": null,
                 "note": null,
+                "old_copy": false,
                 "remove_note": null,
                 "system": false,
                 "has_previous": true

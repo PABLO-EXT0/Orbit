@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager, Wry};
 use super::Installed;
 
 pub fn installed(handle: &AppHandle, app: &CatalogApp) -> Result<Option<Installed>, String> {
-    let (_, package) = android_spec(app)?;
+    let (spec, package) = android_spec(app)?;
     let found = plugin(handle).info(package, &app.name)?;
     Ok(found.installed.then(|| {
         // The same shape as the feed's version, so the two can be compared.
@@ -22,8 +22,15 @@ pub fn installed(handle: &AppHandle, app: &CatalogApp) -> Result<Option<Installe
         } else {
             Some(found.version_name).filter(|name| !name.is_empty())
         };
+        // Empty when Android names no single signer: nothing to go by then.
+        let other_signer = !found.cert_sha256.is_empty()
+            && spec
+                .cert_sha256
+                .as_deref()
+                .is_some_and(|c| !c.eq_ignore_ascii_case(&found.cert_sha256));
         Installed {
             version,
+            other_signer,
             sha256: None,
             managed_by_system: false,
         }

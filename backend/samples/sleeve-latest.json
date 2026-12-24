@@ -1,0 +1,14 @@
+{
+  "version": "0.5.0",
+  "versionCode": 5,
+  "notes": "- docs: state the release approval rule plainly\n- docs: word the release rule as the approval gate\n- feat: sign releases with the one release key only\n- feat: update Sleeve from its own feed, and a gated release workflow (work in progress)\n- chore: license under GPL-3.0-only\n- Merge pull request #4 from PABLO-EXT0/claude/phase-2-organize\n- Video: surround sound becomes stereo when it is made again, and new sound is always AAC\n- GitHub as the way to reach the owner, and more movement\n- Video: a second way to save HDR on phones that can't do the first\n- Video tools: cut, crop, music, text, save a frame, compress",
+  "pub_date": "2026-12-24T16:30:35Z",
+  "certSha256": "3edb4ccd3d2350ca4be256a2eb6221225253c7f5696f201489fdf118ed3dfcba",
+  "platforms": {
+    "android-aarch64": {
+      "url": "https://github.com/PABLO-EXT0/Sleeve/releases/download/sleeve-v0.5.0/Sleeve-0.5.0-android.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTTkZWak9FeGExbXM2U3Via0UwRVB5cDBCUVNrL055YktMd2s3N0Jxd1J1eTkvSlRZLzNpZ0lqQUhzVklYdFhodkIxVC90N2cxaXYzM0VNT2J5L3RsSm5hTzNxVGhOendNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTI5ODM1CWZpbGU6U2xlZXZlLTAuNS4wLWFuZHJvaWQuYXBrCXZlcnNpb246MC41LjAKM3diZ3kyOHp0bm1QSXhDVUNCdXpkVlZFMkx0b1VodFJHYW5kRDNDWEtlTzNhZ0kyMEx1elJxZnQ2MjRmOVdWZGU0TE1qMUN5N1grUUgvRjR3elJkQ1E9PQo=",
+      "sha256": "bfad8a99bb31c6f2c78a4c53b2c7069f793a5503b174aed2339f333911ffc138"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 {
   "format": "orbit-catalog",
-  "serial": 3,
+  "serial": 4,
   "updated": "2026-12-24",
   "apps": [
     {
@@ -200,6 +200,29 @@
           "package": "com.boxcar.app",
           "cert_sha256": "56f725b5cc8966385fcaab6a627a7941656c42a3d57c03b292e4d2eff4866e7c",
           "min_sdk": 29
+        }
+      }
+    },
+    {
+      "id": "sleeve",
+      "name": "Sleeve",
+      "color": "#ff9fb9",
+      "what": "Photos and albums",
+      "repo": "PABLO-EXT0/Sleeve",
+      "tag": "^sleeve-v(\\d+\\.\\d+\\.\\d+)$",
+      "feed": {
+        "kind": "tauri",
+        "url": "https://raw.githubusercontent.com/PABLO-EXT0/Sleeve/refs/heads/feed/latest.json",
+        "minisign": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlBQjUxNjEzQ0U1ODE1OEQKUldTTkZWak9FeGExbXFXcHJYU0pCUVpnMFRNQ2l0L3djVTVsWm83RWRoVHFrT0Y2RFZ6Wmp0dVQK"
+      },
+      "platforms": {
+        "android": {
+          "key": "android-aarch64",
+          "kind": "apk",
+          "package": "space.vortexmc.sleeve",
+          "cert_sha256": "3edb4ccd3d2350ca4be256a2eb6221225253c7f5696f201489fdf118ed3dfcba",
+          "min_sdk": 30,
+          "remove_note": "Photos in Sleeve's locked album are deleted with it, so move them out first."
         }
       }
     }

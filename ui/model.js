@@ -45,6 +45,7 @@ function fraction(p) {
 const noteText = app => app.note?.replace(/\.$/, '') || null;
 
 function line(app, device, progress) { // one short sentence on where an app stands
+  if (app.old_copy && app.status === 'ok') return 'Remove old copy first';
   return {
     none: OTHER[device],
     absent: app.newest == null ? noteText(app) ?? 'Not installed' : 'Not installed, ' + mb(app.size),
@@ -78,7 +79,7 @@ function headline(snap, progress = {}, now = Date.now()) {
   if (snap.checking) return ['Checking', 'Asking GitHub for the newest versions.'];
   if (!snap.online) return ['No internet', 'Your installed apps still open. ' + checkedText(snap.checked_at, now)];
   if (w.length) {
-    const n = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][w.length] ?? w.length;
+    const n = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][w.length] ?? w.length;
     return [`${n} update${w.length > 1 ? 's' : ''}`, `${listText(w.map(a => a.name))}. ${totalText(w).replace(/^./, c => c.toUpperCase())} to download.`];
   }
   if (failed) return [failed === 1 ? 'One app failed' : failed + ' apps failed', 'Open it to see what to do.'];
