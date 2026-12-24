@@ -101,7 +101,7 @@ To `<data>/downloads/<sha or version>.part`, resumed with Range + If-Range, one 
 - Android asks for each install. Later updates may go through without asking; check the exact rule when building. Do not claim update ownership, so the apps' own updaters keep working.
 - Android's new developer verification started in four countries in September 2026 and goes global from 2027: https://developer.android.com/developer-verification/guides . It concerns all of PABLO's apps, not only Orbit.
 
-- Boxcar has no `android` entry because its signing certificate is not known before its first release. After that release, take the SHA-256 from the publish job's summary (check it against the released APK) and add to Boxcar's `platforms`: `"android": {"key": "android-aarch64", "kind": "apk", "package": "com.boxcar.app", "cert_sha256": "<64 lowercase hex, no colons>", "min_sdk": 29}`, raise `serial`, and publish. The package is already in `<queries>`.
+- Boxcar's Android certificate was pinned after its first release (0.1.0): taken from the released APK with `apksigner` and matched with the publish job's log.
 - Orbit 0.1.0 cannot read a catalog with the feed-branch addresses: it rejects the whole file and keeps its built-in five apps. It gets Lastgig and Boxcar by updating Orbit.
 
 ### Orbit's own updates
