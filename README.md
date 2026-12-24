@@ -8,6 +8,7 @@ Orbit installs, opens and updates PABLO's apps on Linux, Windows and Android.
 | Ledger | | | yes |
 | Cueform, VidSize, Grabbit | yes | yes | yes |
 | Lastgig, Boxcar | yes | yes | yes |
+| Sleeve | | | yes |
 
 Download it from the [latest release](https://github.com/PABLO-EXT0/Orbit/releases/latest). The plan is in [PLAN.md](PLAN.md).
 

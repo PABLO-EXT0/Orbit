@@ -26,6 +26,8 @@ pub struct Installed {
     pub sha256: Option<String>,
     /// Installed by the system (a package or Flatpak): Orbit can only open it.
     pub managed_by_system: bool,
+    /// Android: signed with another key than the catalog says, so it cannot be updated.
+    pub other_signer: bool,
 }
 
 impl Installed {
@@ -34,6 +36,7 @@ impl Installed {
             version: self.version,
             sha256: self.sha256,
             system: self.managed_by_system,
+            other_signer: self.other_signer,
             has_previous,
         }
     }

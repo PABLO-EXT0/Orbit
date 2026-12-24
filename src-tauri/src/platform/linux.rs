@@ -702,6 +702,7 @@ impl Linux {
                         version: version.filter(|v| !v.is_empty()),
                         sha256: Some(hash),
                         managed_by_system: false,
+                        other_signer: false,
                     })
                 } else {
                     None
@@ -718,6 +719,7 @@ impl Linux {
         Ok(ours.or_else(|| {
             self.system(app).map(|_| Installed {
                 managed_by_system: true,
+                other_signer: false,
                 ..Installed::default()
             })
         }))

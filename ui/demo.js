@@ -27,6 +27,8 @@ const DEMO_APPS = [
     ['0.1.0', '2026-12-23', ['First release: see how much of the internet quota each app uses, and pause it.']]]],
   ['boxcar', 'Boxcar', '#36b8d4', [84.5, 19.3], [
     ['0.1.0', '2026-12-24', ['First release: send photos, videos and files.']]]],
+  ['sleeve', 'Sleeve', '#ff9fb9', [null, 2.9], [
+    ['0.5.0', '2026-12-24', ['Sleeve now updates from its own feed.', 'Video: cut, crop, add music or text, save a frame and compress.']]]],
 ];
 /* Two apps that could arrive with a newer catalog: Orbit has no artwork for them. */
 const DEMO_EXTRA = [

@@ -21,6 +21,7 @@ const ART = {
   grabbit: { what: 'Video and playlist downloader', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   vidsize: { what: 'Video compressor', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   lastgig: { what: 'Internet quota watcher', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
+  sleeve: { what: 'Photos and albums', runs: 'Android', icon: 'png', shots: ['phone'] },
   boxcar: { what: 'Send photos, videos and files', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
 };
 const art = id => Object.hasOwn(ART, id) ? ART[id] : null;

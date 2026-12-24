@@ -134,6 +134,8 @@ pub struct Found {
     pub sha256: Option<String>,
     /// Installed by the system: Orbit can only open it.
     pub system: bool,
+    /// Signed with another key: an update would be refused.
+    pub other_signer: bool,
     pub has_previous: bool,
 }
 
@@ -162,10 +164,17 @@ pub fn view(
         })
     });
     let newest = latest.map(|r| r.version.clone());
+    let old_copy = made && found.is_some_and(|f| f.other_signer);
+    let remove_note = platform
+        .and_then(|p| app.platforms.get(&p))
+        .and_then(|s| s.remove_note.clone());
     let status = if !made {
         Status::None
     } else if busy {
         Status::Busy
+    } else if old_copy {
+        // Nothing to offer but opening and removing it.
+        Status::Ok
     } else if error.is_some() {
         Status::Fail
     } else {
@@ -191,10 +200,21 @@ pub fn view(
         size: latest.and_then(|r| r.file.size),
         releases,
         error: error.filter(|_| status == Status::Fail).map(str::to_string),
-        note: None,
-        remove_note: platform
-            .and_then(|p| app.platforms.get(&p))
-            .and_then(|s| s.remove_note.clone()),
+        note: old_copy.then(|| {
+            let what = format!(
+                "Remove this copy of {name}, then install it again. It was signed with a \
+                 different key, so Android cannot update it. Removing it also deletes its \
+                 data on this phone.",
+                name = app.name
+            );
+            [Some(what), remove_note.clone()]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" ")
+        }),
+        old_copy,
+        remove_note,
         system: found.is_some_and(|f| f.system),
         has_previous: !busy && found.is_some_and(|f| f.has_previous),
     }
@@ -323,5 +343,31 @@ mod tests {
         assert!(due(5, Some(1000), None));
         assert!(!due(1000, None, Some(900)));
         assert!(due(900 + RETRY, Some(900), Some(900)));
+    }
+
+    #[test]
+    fn a_copy_signed_with_another_key_is_not_offered_an_update() {
+        let catalog = Catalog::builtin();
+        let app = catalog.app("sleeve").unwrap();
+        let mut store = Store::default();
+        store.latest.insert("sleeve".into(), release("0.5.0"));
+        let found = Found {
+            version: Some("0.4.0".into()),
+            other_signer: true,
+            ..Found::default()
+        };
+        let shown = view(
+            app,
+            Some(Platform::Android),
+            &store,
+            Some(&found),
+            false,
+            None,
+        );
+        assert_eq!(shown.status, Status::Ok);
+        assert!(shown.old_copy);
+        let note = shown.note.unwrap();
+        assert!(note.starts_with("Remove this copy of Sleeve"));
+        assert!(note.contains("locked album"));
     }
 }

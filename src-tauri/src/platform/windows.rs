@@ -56,6 +56,7 @@ pub fn installed(app: &CatalogApp) -> Result<Option<Installed>, String> {
         sha256: None,
         // For all users is Orbit's to change only when its own installer is.
         managed_by_system: found.all_users && !per_machine(app),
+        other_signer: false,
     }))
 }
 

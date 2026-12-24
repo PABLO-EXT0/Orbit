@@ -1,5 +1,5 @@
-/* The seven worlds, one per app. The first five are the live ones from vortexmc.space (universe/js/universe.js),
-   Boxcar and Lastgig are new. Each world has:
+/* The eight worlds, one per app. The first five are the live ones from vortexmc.space (universe/js/universe.js),
+   Boxcar, Lastgig and Sleeve are made for Orbit and Swarm. Each world has:
      g      the group to place, r its radius
      spin(t, dt, e)  one frame; e is 0 at rest and 1 at the height of its trick
      poke() starts the trick
@@ -196,7 +196,47 @@ export function createWorlds(T) {
     } };
   }
 
-  const make = { vortexmc: vortex, ledger, cueform, grabbit, vidsize, boxcar, lastgig }, worlds = {};
+  // ---------- Sleeve: a deck of day cards, the front one going to the back
+  function sleeve() {
+    const g = new T.Group(), body = new T.Group(); g.add(glow('#ff9fb9', 8.5, .34), body);
+    const W = 3.2, H = 2.3, CARDS = [['#ff9fb9', '24'], ['#f5b52c', '23'], ['#0f6f6c', '21'], ['#f7e0b5', '17'], ['#2a44d8', '12']];
+    const TILT = [-.055, .05, -.03, .065, -.045], SKY = ['#8fd0ee', '#ffc48a', '#b9a4ee', '#9fe0cf', '#ffd2df', '#7fb6ff'], LAND = ['#2f7d5a', '#8a4f6d', '#35507a', '#c2703d', '#4c7a35', '#5a4a8a'];
+    const round = (w, h, r) => { const s = new T.Shape(), x = w / 2, y = h / 2; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); return s; };
+    const slab = new T.ExtrudeGeometry(round(W, H, .24), { depth: .07, bevelEnabled: false, curveSegments: 8 }); slab.translate(0, 0, -.07);
+    const flat = new T.ShapeGeometry(round(W - .16, H - .16, .18), 8), uv = flat.attributes.uv, at = flat.attributes.position;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, at.getX(i) / (W - .16) + .5, at.getY(i) / (H - .16) + .5);
+    const face = (i, [color, day]) => {
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 362; const c = cv.getContext('2d', { willReadFrequently: true }), ink = i === 2 || i === 4 ? '#fff5e0' : '#1a1206';
+      c.fillStyle = color; c.fillRect(0, 0, 512, 362); c.fillStyle = ink; c.font = '400 150px "League Gothic",Impact,sans-serif'; c.textBaseline = 'top'; c.fillText(day, 28, 26); c.fillRect(190, 112, 90, 18);
+      for (let k = 0; k < 6; k++) {
+        const x = 26 + k % 3 * 156, y = 180 + Math.floor(k / 3) * 86, n = (i + k) % 6;
+        c.save(); c.beginPath(); c.rect(x, y, 148, 78); c.clip(); c.fillStyle = SKY[n]; c.fillRect(x, y, 148, 78);
+        c.fillStyle = '#fff2c4'; c.beginPath(); c.arc(x + 30 + n * 16, y + 24, 11, 0, 7); c.fill();
+        c.fillStyle = LAND[n]; for (const [dx, r] of [[34, 40], [112, 52]]) { c.beginPath(); c.arc(x + dx, y + 92, r, 0, 7); c.fill(); } c.restore();
+      }
+      const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace; tx.anisotropy = 4; return tx;
+    };
+    const cards = CARDS.map((card, i) => {
+      const hold = new T.Group(), m = std('#ffffff', { map: face(i, card), roughness: .5 }), front = new T.Mesh(flat, m); front.position.z = .005;
+      hold.add(new T.Mesh(slab, std('#161210')), front); body.add(hold); return hold;
+    });
+    let clock = 0;
+    const smooth = k => { const x = Math.min(1, Math.max(0, (k - .3) / .7)); return x * x * (3 - 2 * x); };
+    return { g, r: 2.3, poke() {}, spin(t, dt, e) {
+      clock += dt * (1.15 + e * 5);
+      const c = .3 * clock, n = cards.length;
+      cards.forEach((card, i) => {
+        const s = ((i - Math.floor(c) - smooth(c % 1)) % n + n) % n, back = s > n - 1 ? s - (n - 1) : 0, out = Math.sin(back * Math.PI), fan = -(s - 2) * .17 * e;
+        const x = 2.1 * out, y = -1 + .52 * s + .3 * out + 2.6, cos = Math.cos(fan), sin = Math.sin(fan);
+        // the fan turns the deck about a point well below it, like a hand of cards
+        card.position.set(x * cos - y * sin, x * sin + y * cos - 2.6, .5 - .24 * s);
+        card.rotation.z = TILT[i] - .35 * out + fan;
+      });
+      body.rotation.set(-.08, Math.sin(.3 * clock) * .22 - .06, 0);
+    } };
+  }
+
+  const make = { vortexmc: vortex, ledger, cueform, grabbit, vidsize, boxcar, lastgig, sleeve }, worlds = {};
   for (const [id, f] of Object.entries(make)) { look = { sat: { value: 1 }, bri: { value: 1 }, flash: { value: 0 } }; const w = f(); w.look = look; worlds[id] = w; }
   return { worlds, glow, plain: (c, o) => new T.MeshStandardMaterial({ color: c, roughness: .5, ...o }) };
 }
