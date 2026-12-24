@@ -24,7 +24,7 @@ const Stills = (() => {
   // Neighbours in the list sit apart on the ring; works for any number of apps
   const slot = (i, n) => n % 2 ? i * 2 % n : i;
   function backdrop(s) { // stars and rings, drawn again only when the window changes size
-    const o = s.L = layout(s), { W, H } = o, cv = s.stills.querySelector('canvas'), c = cv.getContext('2d');
+    const o = s.L = layout(s), { W, H } = o, cv = s.stills.querySelector('canvas'), c = cv.getContext('2d', { willReadFrequently: true });
     s.stills.style.setProperty('--k', o.k); cv.width = W * 2; cv.height = H * 2;
     s.stills.querySelector('.rings').setAttribute('viewBox', `0 0 ${W} ${H}`);
     s.stills.querySelectorAll('.rings ellipse').forEach((e, i) => { const r = i ? o.far : o.near; e.setAttribute('cx', o.cx); e.setAttribute('cy', o.cy); e.setAttribute('rx', r[0]); e.setAttribute('ry', r[1]); });
@@ -109,7 +109,8 @@ const Stills = (() => {
 
 /* What the screen talks to: the living scene when it can run, the stills otherwise */
 const Home = (() => {
-  let make, live = null, screen = null, broken = false, lost = false;
+  let make, live = null, screen = null, lost = false;
+  let broken = location.search === '?flat'; // the app reloads like this after the page crashed
   const layer = (s, name) => s[name] ?? (s[name] = s.scene.appendChild(h('div', { class: 'layer ' + name })));
   function fail(error) {
     console.warn('The 3D scene stopped, showing still pictures.', error);

@@ -27,6 +27,21 @@ pub fn run() {
             let hub = Hub::new(app.handle().clone())?;
             app.manage(hub.clone());
             schedule::start(hub);
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                window.with_webview(|webview| {
+                    use webkit2gtk::WebViewExt;
+                    // A crashed page leaves a bare window. Load it again without 3D, and only once.
+                    webview
+                        .inner()
+                        .connect_web_process_terminated(|view, reason| {
+                            eprintln!("Orbit's page stopped ({reason:?}).");
+                            if let Some(url) = view.uri().filter(|url| !url.contains("?flat")) {
+                                view.load_uri(&format!("{url}?flat"));
+                            }
+                        });
+                })?;
+            }
             Ok(())
         })
         // The apps update themselves too, so look again when Orbit gets the focus.
