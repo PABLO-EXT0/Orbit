@@ -90,6 +90,41 @@ pub fn install(
     Ok(())
 }
 
+/// Inno's installer closes VortexMC and starts it again by itself.
+pub fn running(app: &CatalogApp) -> bool {
+    kind(app).is_ok_and(|k| k != InstallKind::Inno)
+        && program(app).is_ok_and(|exe| ensure_closed(&app.name, &exe).is_err())
+}
+
+/// Asks the app's windows to close, without forcing it.
+pub fn close(app: &CatalogApp) -> Result<(), String> {
+    let exe = program(app)?;
+    let still_open = || {
+        format!(
+            "{} did not close. Quit it, also from the tray, then press Try again. Nothing was changed.",
+            app.name
+        )
+    };
+    let name = exe.file_name().ok_or_else(still_open)?;
+    let system = std::env::var_os("SystemRoot")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    Command::new(system.join(r"System32\taskkill.exe"))
+        .arg("/IM")
+        .arg(name)
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|_| still_open())?;
+    let start = Instant::now();
+    while ensure_closed(&app.name, &exe).is_err() {
+        if start.elapsed() > Duration::from_secs(15) {
+            return Err(still_open());
+        }
+        sleep(Duration::from_millis(200));
+    }
+    Ok(())
+}
+
 pub fn open(app: &CatalogApp) -> Result<(), String> {
     let exe = program(app)?;
     let mut command = Command::new(&exe);

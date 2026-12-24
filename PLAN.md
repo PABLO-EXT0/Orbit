@@ -39,8 +39,11 @@ tools/check_feeds.py   checks every live feed against the catalog; runs daily in
 ```
 
 ### Between the interface and Rust
-Commands: `snapshot()`, `check()`, `install(id)`, `update_all()`, `cancel(id)`, `open(id)`, `remove(id)`, `rollback(id)` (PC), `set_setting(key, value)`, `notes(id)`, `update_self()`.
-Events: `state` (whole snapshot, after a change), `progress {id, step, done, total}` (at most 10 a second).
+Commands: `snapshot()`, `check()`, `running()`, `install(id, close)`, `update_all(close)`, `cancel(id)`, `open(id)`, `remove(id)`, `rollback(id)` (PC), `set_setting(key, value)`, `notes(id)`, `update_self()`.
+Events: `state` (whole snapshot, after a change), `progress {id, step, done, total}` (at most 10 a second). Orbit's own update uses the id `orbit`.
+
+### An update, step by step
+Download, check, close (only if the app is open), install, open it again. On a PC the interface asks `running()` first, and an open app is only closed after the person says yes (`close`); it is asked to close (SIGTERM on Linux, `taskkill` without `/F` on Windows), never forced, and if it stays open nothing is changed. An update Orbit starts on its own leaves an open app for another day. Android's installer closes the app itself. Orbit's own update shows the same steps over the whole window, ends by restarting, gives up after a minute without data, and can be stopped while it downloads.
 Snapshot: `{device, online, checked_at, orbit_version, settings, apps:[{id, status, installed, newest, size, releases:[{version, date, notes[]}], error, note, remove_note, system, has_previous}], log:[{id, version, at}], orbit_update}`.
 The interface never receives a path or a URL to run, and never sends one: only app ids from the catalog.
 

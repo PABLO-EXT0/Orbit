@@ -67,3 +67,28 @@
 .toast.on{opacity:1;transform:translate(-50%,0)}
 @keyframes pop{from{transform:scale(.94);opacity:0}}
 @media(prefers-reduced-motion:reduce){.screen *,.screen *::before,.screen *::after{animation:none!important;transition-duration:.01ms!important}}
+/* An update under way: the number, a bar, the steps */
+.track{display:grid;gap:8px}.row .track{grid-column:1/-1;margin-top:6px}
+.track-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.track-top b{font-size:26px;line-height:1}
+.bar{height:10px;border-radius:5px;background:#ffffff24;overflow:hidden}
+.bar i{display:block;height:100%;width:max(10px,calc(var(--p,0)*100%));border-radius:5px;background:var(--btn) repeating-linear-gradient(115deg,transparent 0 9px,#0000002e 9px 18px);background-size:42px 100%;transition:width .25s linear;animation:flow .8s linear infinite}
+@keyframes flow{to{background-position-x:42px}}
+.track ol{display:flex;flex-wrap:wrap;gap:4px 14px;list-style:none;padding:0;font-size:13px}
+.track li{display:flex;align-items:center;gap:6px;opacity:.55}
+.track li::before{content:'';width:9px;height:9px;border-radius:50%;border:2px solid currentColor}
+.track li.done{opacity:.85}.track li.done::before{background:currentColor}
+.track li.now{opacity:1;font-weight:700}.track li.now::before{background:currentColor;animation:beat .7s ease-in-out infinite alternate}
+@keyframes beat{to{transform:scale(1.55)}}
+.track p{font-size:13px;opacity:.8}
+.screen .act.soft:disabled{opacity:.55}
+.hud-act{display:flex;flex-wrap:wrap;gap:8px}
+/* Orbit updating itself: a moon goes round while a ring fills */
+.sheet.launch{background:#101218f2;z-index:21}.sheet.launch .card{text-align:center}.launch .track{text-align:left}.launch small{display:block}
+.sheet.launch .card>.card-act{justify-content:center}
+.orbiting{position:relative;width:132px;height:132px;margin:0 auto}
+.orbiting i{position:absolute;border-radius:50%}
+.orbiting .ring{inset:0;background:conic-gradient(var(--btn) calc(var(--p,0)*360deg),#ffffff1f 0);-webkit-mask:radial-gradient(farthest-side,#0000 calc(100% - 6px),#000 calc(100% - 5px));mask:radial-gradient(farthest-side,#0000 calc(100% - 6px),#000 calc(100% - 5px))}
+.orbiting .world{inset:36px;background:radial-gradient(circle at 34% 28%,#fff 0,#eeedf0 30%,#b9bac4 66%,#6c6e7c 100%);box-shadow:0 0 40px #f3efe944}
+.orbiting .path{inset:16px;border:1px dashed #ffffff45;animation:spin 2.4s linear infinite}
+.orbiting .path::after{content:'';position:absolute;left:calc(50% - 8px);top:-8px;width:16px;height:16px;border-radius:50%;background:#ffc845;box-shadow:0 0 12px #ffc845aa}

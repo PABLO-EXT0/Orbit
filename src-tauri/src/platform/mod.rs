@@ -69,6 +69,14 @@ mod system {
         linux::open(app)
     }
 
+    pub fn running(app: &CatalogApp) -> bool {
+        linux::running(app)
+    }
+
+    pub fn close(app: &CatalogApp) -> Result<(), String> {
+        linux::close(app)
+    }
+
     pub fn remove(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
         linux::remove(app)
     }
@@ -103,6 +111,14 @@ mod system {
 
     pub fn open(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
         windows::open(app)
+    }
+
+    pub fn running(app: &CatalogApp) -> bool {
+        windows::running(app)
+    }
+
+    pub fn close(app: &CatalogApp) -> Result<(), String> {
+        windows::close(app)
     }
 
     pub fn remove(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
@@ -141,6 +157,15 @@ mod system {
         android::open(handle, app)
     }
 
+    /// Android lets no app look at or close another; its installer does that.
+    pub fn running(_: &CatalogApp) -> bool {
+        false
+    }
+
+    pub fn close(_: &CatalogApp) -> Result<(), String> {
+        Ok(())
+    }
+
     pub fn remove(handle: &AppHandle, app: &CatalogApp) -> Result<(), String> {
         android::remove(handle, app)
     }
@@ -175,6 +200,14 @@ mod system {
         Err(NO.into())
     }
 
+    pub fn running(_: &CatalogApp) -> bool {
+        false
+    }
+
+    pub fn close(_: &CatalogApp) -> Result<(), String> {
+        Ok(())
+    }
+
     pub fn remove(_: &AppHandle, _: &CatalogApp) -> Result<(), String> {
         Err(NO.into())
     }
@@ -184,4 +217,4 @@ mod system {
     }
 }
 
-pub use system::{install, installed, open, remove, rollback};
+pub use system::{close, install, installed, open, remove, rollback, running};

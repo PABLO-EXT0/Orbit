@@ -3,7 +3,9 @@
 
 use std::sync::Arc;
 
-use crate::jobs::Hub;
+use orbit_core::types::Step;
+
+use crate::jobs::{Hub, SELF};
 
 pub const REPO: &str = "PABLO-EXT0/Orbit";
 
@@ -14,20 +16,34 @@ pub fn catalog_url() -> String {
 
 #[cfg(not(target_os = "android"))]
 mod system {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
     use base64::{engine::general_purpose::STANDARD, Engine};
     use tauri_plugin_updater::{Update, UpdaterExt};
 
     use super::*;
 
-    async fn newer(hub: &Hub) -> Option<Update> {
+    /// A download that receives nothing for this long is given up.
+    const STALLED: Duration = Duration::from_secs(60);
+
+    async fn newer(hub: &Hub) -> Result<Option<Update>, String> {
         // On Linux only an AppImage can replace itself without the package manager.
         if cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_none() {
-            return None;
+            return Ok(None);
         }
-        let found = hub.handle.updater().ok()?.check().await.ok()??;
+        let unreachable =
+            |_| "GitHub could not be reached. Check the internet and try again.".to_string();
+        let found = hub
+            .handle
+            .updater()
+            .map_err(unreachable)?
+            .check()
+            .await
+            .map_err(unreachable)?;
         // The feed is not signed, the signature's file name is: an old installer
         // cannot be passed off as a new version.
-        names_version(&found.signature, &found.version).then_some(found)
+        Ok(found.filter(|f| names_version(&f.signature, &f.version)))
     }
 
     pub(super) fn names_version(signature: &str, version: &str) -> bool {
@@ -40,21 +56,59 @@ mod system {
     }
 
     pub async fn check(hub: &Hub) -> Option<String> {
-        newer(hub).await.map(|update| update.version)
+        newer(hub).await.ok()?.map(|update| update.version)
     }
 
-    pub async fn install(hub: &Arc<Hub>) -> Result<(), String> {
-        let update = newer(hub)
-            .await
-            .ok_or("There is no newer Orbit to install.")?;
-        let _turn = hub.system.lock().await;
-        if hub.busy() {
-            return Err("Wait until the other apps are done, then try again.".into());
+    /// Downloads and checks the signature, saying how far it is.
+    async fn download(hub: &Hub, update: &Update) -> Result<Vec<u8>, String> {
+        let heard = Mutex::new(Instant::now());
+        let (mut done, mut told) = (0u64, None::<Instant>);
+        let fetching = update.download(
+            |chunk, total| {
+                done += chunk as u64;
+                *heard.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
+                if told.is_none_or(|at| at.elapsed() >= Duration::from_millis(100)) {
+                    told = Some(Instant::now());
+                    hub.progress(SELF, Step::Download, done, total.unwrap_or(0));
+                }
+            },
+            || hub.progress(SELF, Step::Verify, 0, 0),
+        );
+        let stalled = async {
+            while heard.lock().unwrap_or_else(|e| e.into_inner()).elapsed() < STALLED {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        };
+        tokio::select! {
+            bytes = fetching => bytes.map_err(|e| {
+                format!("The new Orbit could not be downloaded ({e}). Nothing was changed. Try again.")
+            }),
+            () = stalled => Err(
+                "The download stopped moving. Nothing was changed. Check the internet and try again."
+                    .into(),
+            ),
         }
-        update
-            .download_and_install(|_, _| {}, || {})
+    }
+
+    pub(super) async fn run(hub: &Arc<Hub>) -> Result<(), String> {
+        let update = newer(hub)
+            .await?
+            .ok_or("There is no newer Orbit to install.")?;
+        let bytes = download(hub, &update).await?;
+        let _turn = hub.system.lock().await;
+        if !hub.commit(SELF) {
+            return Ok(());
+        }
+        hub.progress(SELF, Step::Install, 0, 0);
+        tokio::task::spawn_blocking(move || update.install(bytes))
             .await
-            .map_err(|e| format!("Orbit could not update itself ({e}). Try again later."))?;
+            .map_err(|_| "The install stopped unexpectedly. Try again.".to_string())?
+            .map_err(|e| {
+                format!("Orbit could not update itself ({e}). The version you have still works.")
+            })?;
+        hub.progress(SELF, Step::Reopen, 0, 0);
+        // Long enough to be read before the window closes.
+        tokio::time::sleep(Duration::from_millis(1200)).await;
         hub.handle.restart()
     }
 }
@@ -117,7 +171,7 @@ mod system {
         Some(found.1.version)
     }
 
-    pub async fn install(hub: &Arc<Hub>) -> Result<(), String> {
+    pub(super) async fn run(hub: &Arc<Hub>) -> Result<(), String> {
         let (app, release) = newer(hub)
             .await?
             .ok_or("There is no newer Orbit to install.")?;
@@ -130,6 +184,11 @@ mod system {
             .await
             .map_err(say)?;
         let _turn = hub.system.lock().await;
+        if !hub.commit(SELF) {
+            let _ = tokio::fs::remove_file(file).await;
+            return Ok(());
+        }
+        hub.progress(SELF, Step::Confirm, 0, 0);
         let handle = hub.handle.clone();
         let path = file.clone();
         // Android checks package, certificate and version, then replaces Orbit.
@@ -143,7 +202,22 @@ mod system {
     }
 }
 
-pub use system::{check, install};
+pub use system::check;
+
+/// Updates Orbit, sending `progress` events under the id `orbit`. It can be
+/// stopped with `cancel("orbit")` while it downloads.
+pub async fn install(hub: &Arc<Hub>) -> Result<(), String> {
+    let Some(cancelled) = hub.begin_self_update()? else {
+        return Ok(());
+    };
+    hub.progress(SELF, Step::Start, 0, 0);
+    let result = tokio::select! {
+        Ok(()) = cancelled => Ok(()),
+        result = system::run(hub) => result,
+    };
+    hub.end_self_update();
+    result
+}
 
 #[cfg(all(test, not(target_os = "android")))]
 mod tests {

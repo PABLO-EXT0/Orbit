@@ -6,7 +6,7 @@ use std::sync::Arc;
 use orbit_core::types::{CheckReport, Release, Snapshot};
 use tauri::State;
 
-use crate::jobs::Hub;
+use crate::jobs::{Hub, IfOpen};
 use crate::self_update;
 
 type Result = std::result::Result<(), String>;
@@ -24,15 +24,31 @@ pub async fn check(hub: Orbit<'_>) -> std::result::Result<CheckReport, String> {
 }
 
 #[tauri::command]
-pub async fn install(hub: Orbit<'_>, id: String) -> Result {
+pub async fn install(hub: Orbit<'_>, id: String, close: bool) -> Result {
     hub.ready().await;
-    hub.install(&id)
+    hub.install(&id, if_open(close))
 }
 
 #[tauri::command]
-pub async fn update_all(hub: Orbit<'_>) -> Result {
+pub async fn update_all(hub: Orbit<'_>, close: bool) -> Result {
     hub.ready().await;
-    hub.update_all()
+    hub.update_all(if_open(close))
+}
+
+/// `close` is the person's yes to closing an app that is open.
+fn if_open(close: bool) -> IfOpen {
+    if close {
+        IfOpen::Close
+    } else {
+        IfOpen::Refuse
+    }
+}
+
+/// The ids of the apps that are open, so that it can be asked first.
+#[tauri::command]
+pub async fn running(hub: Orbit<'_>) -> std::result::Result<Vec<String>, String> {
+    hub.ready().await;
+    Ok(hub.running().await)
 }
 
 #[tauri::command]

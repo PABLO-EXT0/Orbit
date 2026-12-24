@@ -154,9 +154,13 @@ pub enum Step {
     Start,
     Download,
     Verify,
+    /// The app is open and is being closed, so that it can be replaced.
+    Close,
     Install,
     /// Android is asking the person to confirm.
     Confirm,
+    /// The new version is being started.
+    Reopen,
 }
 
 /// What every feed reader returns, for one platform. Stays in Rust.

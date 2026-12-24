@@ -7,7 +7,8 @@ use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{symlink, OpenOptionsExt, PermissionsExt};
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::{symlink, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -28,6 +29,8 @@ const MAX_UNPACKED: u64 = 4 << 30;
 const MAX_ENTRIES: usize = 100_000;
 /// How long `open` watches for a program that stops at once.
 const START_WATCH: Duration = Duration::from_millis(1500);
+/// How long an app has to close after it was asked to.
+const CLOSE_WAIT: Duration = Duration::from_secs(15);
 
 /// `known` are the sha256 digests of the app's published releases.
 pub fn installed(app: &CatalogApp, known: &[String]) -> Result<Option<Installed>> {
@@ -44,6 +47,14 @@ pub fn open(app: &CatalogApp) -> Result<()> {
 
 pub fn remove(app: &CatalogApp) -> Result<()> {
     Linux::from_env()?.remove(app)
+}
+
+pub fn running(app: &CatalogApp) -> bool {
+    Linux::from_env().is_ok_and(|linux| !linux.processes(app).is_empty())
+}
+
+pub fn close(app: &CatalogApp) -> Result<()> {
+    Linux::from_env()?.close(app, CLOSE_WAIT)
 }
 
 pub fn rollback(app: &CatalogApp) -> Result<()> {
@@ -1096,6 +1107,99 @@ impl Linux {
         })
     }
 
+    /// The processes of this person that are the app. An AppImage runs from a
+    /// mounted folder, and what it starts from elsewhere, such as VortexMC's
+    /// game, is not the app and is left alone.
+    fn processes(&self, app: &CatalogApp) -> Vec<i32> {
+        let Ok(kind) = kind(app) else {
+            return Vec::new();
+        };
+        let target = match kind {
+            Kind::AppImage => self.appimage(app).file,
+            Kind::Grabbit => self.grabbit_data().join("app"),
+        };
+        let Ok(target) = target.canonicalize() else {
+            return Vec::new();
+        };
+        // SAFETY: it has no arguments and cannot fail.
+        let me = unsafe { libc::getuid() };
+        let (mut inside, mut whole) = (Vec::new(), Vec::new());
+        for entry in fs::read_dir("/proc").into_iter().flatten().flatten() {
+            let Some(pid) = entry
+                .file_name()
+                .to_str()
+                .and_then(|n| n.parse::<i32>().ok())
+            else {
+                continue;
+            };
+            let dir = entry.path();
+            if pid as u32 == std::process::id() || !dir.metadata().is_ok_and(|m| m.uid() == me) {
+                continue;
+            }
+            // A replaced file is still the app that is running.
+            let Ok(exe) = fs::read_link(dir.join("exe")) else {
+                continue;
+            };
+            let exe = exe
+                .to_str()
+                .and_then(|t| t.strip_suffix(" (deleted)"))
+                .map_or_else(|| exe.clone(), PathBuf::from);
+            match kind {
+                Kind::Grabbit => {
+                    if exe.starts_with(&target) {
+                        inside.push(pid);
+                    }
+                }
+                Kind::AppImage => {
+                    if exe == target {
+                        whole.push(pid);
+                        continue;
+                    }
+                    let environ = fs::read(dir.join("environ")).unwrap_or_default();
+                    let value = |key: &str| {
+                        environ
+                            .split(|b| *b == 0)
+                            .find_map(|pair| pair.strip_prefix(key.as_bytes()))
+                            .map(|v| PathBuf::from(OsStr::from_bytes(v)))
+                    };
+                    if value("APPIMAGE=").is_some_and(|a| a == target)
+                        && value("APPDIR=").is_some_and(|d| exe.starts_with(d))
+                    {
+                        inside.push(pid);
+                    }
+                }
+            }
+        }
+        // The AppImage file itself is also what serves the mounted folder. Ending
+        // that first would pull the files from under the app.
+        if inside.is_empty() {
+            whole
+        } else {
+            inside
+        }
+    }
+
+    /// Asks the app to close, the way a system shutting down does. Never forced:
+    /// an app that stays open is left as it is.
+    fn close(&self, app: &CatalogApp, limit: Duration) -> Result<()> {
+        let asked = self.processes(app);
+        for pid in &asked {
+            // SAFETY: a plain signal to a process this person owns.
+            unsafe { libc::kill(*pid, libc::SIGTERM) };
+        }
+        let started = Instant::now();
+        while self.processes(app).iter().any(|pid| asked.contains(pid)) {
+            if started.elapsed() > limit {
+                return Err(format!(
+                    "{} did not close. Close it yourself, also from the tray, then press Try again. Nothing was changed.",
+                    name(app)
+                ));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+        Ok(())
+    }
+
     /// Removes the program and its menu entry. The app's own data stays.
     fn remove(&self, app: &CatalogApp) -> Result<()> {
         let kind = kind(app)?;
@@ -1254,6 +1358,65 @@ mod tests {
 
     fn app(id: &str) -> CatalogApp {
         Catalog::builtin().app(id).unwrap().clone()
+    }
+
+    /// A `sleep` standing in for a program of an app.
+    fn sleeper(at: &Path, env: &[(&str, &Path)]) -> std::process::Child {
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::copy("/bin/sleep", at).unwrap();
+        let mut command = Command::new(at);
+        command.arg("60").envs(env.iter().copied());
+        spawn(&mut command).unwrap()
+    }
+
+    #[test]
+    fn an_open_appimage_is_closed_and_what_it_started_is_left_alone() {
+        let t = temp();
+        let cueform = app("cueform");
+        assert!(t.linux.processes(&cueform).is_empty());
+        let file = t.linux.appimage_home(&cueform).file;
+        write(&file, "the AppImage", 0o755);
+        let file = file.canonicalize().unwrap();
+        let mount = t.dir.path().join("mount");
+        fs::create_dir_all(&mount).unwrap();
+        let mount = mount.canonicalize().unwrap();
+        let env: [(&str, &Path); 2] = [("APPIMAGE", &file), ("APPDIR", &mount)];
+        let mut inside = sleeper(&mount.join("usr/bin/cueform"), &env);
+        // Started by the app, with its variables, but not part of it.
+        let mut other = sleeper(&t.dir.path().join("elsewhere/java"), &env);
+        assert_eq!(t.linux.processes(&cueform), [inside.id() as i32]);
+
+        // Reaped at once, as the desktop would.
+        let ended = thread::spawn(move || inside.wait().unwrap());
+        t.linux.close(&cueform, Duration::from_secs(10)).unwrap();
+        assert!(!ended.join().unwrap().success());
+        assert!(t.linux.processes(&cueform).is_empty());
+        assert!(other.try_wait().unwrap().is_none());
+        other.kill().unwrap();
+        other.wait().unwrap();
+    }
+
+    #[test]
+    fn an_app_that_stays_open_is_not_forced() {
+        let t = temp();
+        let cueform = app("cueform");
+        let file = t.linux.appimage_home(&cueform).file;
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        // It ignores the request to close, and is the AppImage file itself.
+        fs::copy("/bin/sh", &file).unwrap();
+        let mut command = Command::new(&file);
+        command.args(["-c", "trap '' TERM; while :; do read x; done"]);
+        command.stdin(Stdio::piped());
+        let mut child = spawn(&mut command).unwrap();
+        thread::sleep(Duration::from_millis(300));
+        let error = t
+            .linux
+            .close(&cueform, Duration::from_millis(500))
+            .unwrap_err();
+        assert!(error.starts_with("Cueform did not close."), "{error}");
+        assert!(child.try_wait().unwrap().is_none());
+        child.kill().unwrap();
+        child.wait().unwrap();
     }
 
     fn write(path: &Path, text: &str, mode: u32) {
