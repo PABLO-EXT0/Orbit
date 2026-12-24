@@ -19,6 +19,24 @@ all updated in the days before.
   without antialias, canvas resize then clear (with and without antialias), a
   large 2D canvas, or one trivial triangle.
 
+## Found since (no code changed yet)
+- origin/main (GPL-3.0) is merged into this branch.
+- pacman.log (correlation only, cause not proven): nvidia-utils 620.85.02 and
+  webkit2gtk 2.54.4 on 2026-12-12, webkit2gtk 2.54.5 and egl-wayland2 on 12-18,
+  nvidia-utils 620.85.02-2 on 12-22, mesa 26.3.3 on 12-23.
+- In `scene.js`, `measure()` resizes the GL canvas twice (`setPixelRatio`, then
+  `setSize`) and also runs from the ResizeObserver, `turn()` and the slow-frame
+  ratio drop, so a resize fix must cover those paths too.
+- Part of the JS fallback exists already (`fail`, context lost and restored,
+  stills until the module loads): force each case before adding code.
+
+## Bisect method
+- Name the call first: symbols from a core, or a scratch copy of `ui/` that logs
+  canvas size setters and WebGL2 calls by synchronous XHR before running them.
+- Require about 5 of 5 crashes on and 0 of 5 off, with frames actually rendered.
+  Also try without the `__GL_*`, `__GLX_*` and `LIBVA_*` variables.
+- Verify the root fix in a real build before adding the fallback.
+
 ## Next
 1. Bisect `ui/scene` in that host. First suspect: canvas width/height set by
    `setPixelRatio`/`setSize` in `measure()` (scene.js), unproven. Then MSAA,
