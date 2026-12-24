@@ -21,7 +21,7 @@ const ART = {
   grabbit: { what: 'Video and playlist downloader', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   vidsize: { what: 'Video compressor', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   lastgig: { what: 'Internet quota watcher', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
-  boxcar: { what: 'Send photos, videos and files', runs: 'Windows and Linux', icon: 'png', shots: [] },
+  boxcar: { what: 'Send photos, videos and files', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
 };
 const art = id => Object.hasOwn(ART, id) ? ART[id] : null;
 const planet = (app, size) => h('span', { class: 'planet art', style: { '--c': cleanColor(app.color), ...(size && { width: size + 'px', height: size + 'px' }) } });

@@ -34,6 +34,8 @@ fn text(name: &str) -> String {
 /// Answers from the samples. `edit` replaces a file by its name.
 #[derive(Default)]
 struct Samples {
+    /// No feed branch: the app is not released.
+    unreleased: bool,
     edit: BTreeMap<&'static str, Vec<u8>>,
     size: Option<u64>,
     api: Option<&'static str>,
@@ -44,10 +46,12 @@ impl Source for Samples {
         let id = match repo.rsplit('/').next().unwrap() {
             "VortexMC-releases" => "vortexmc",
             "Lastgig" => "lastgig",
-            // Not released: there is no feed branch.
-            "Boxcar" => return Err(DownloadError::Status(404).into()),
+            "Boxcar" => "boxcar",
             other => other,
         };
+        if self.unreleased {
+            return Err(DownloadError::Status(404).into());
+        }
         let file = url.rsplit('/').next().unwrap();
         let name = match file {
             "latest.json" => format!("{id}-latest.json"),
@@ -88,10 +92,6 @@ async fn every_app_reads_on_every_platform() {
     let mut found = Vec::new();
     for platform in [LinuxX64, WindowsX64, Android] {
         for (id, result) in feeds::check_all(&Samples::default(), &catalog, platform, &seen).await {
-            if id == "boxcar" {
-                assert!(matches!(result, Err(FeedError::Unreleased)), "{result:?}");
-                continue;
-            }
             let release = result.unwrap_or_else(|e| panic!("{id} {platform:?}: {e}"));
             assert!(release.file.size.unwrap() > 0);
             assert!(release.file.sha256.is_some() || release.file.signature.is_some());
@@ -103,6 +103,7 @@ async fn every_app_reads_on_every_platform() {
     assert_eq!(
         found,
         [
+            "boxcar 0.1.0",
             "cueform 0.1.87",
             "grabbit 1.6.9",
             "lastgig 0.1.0",
@@ -259,21 +260,30 @@ async fn history_is_filtered_sorted_and_cached() {
 }
 
 #[tokio::test]
-async fn lastgigs_feed_branch_and_signed_names() {
-    let app = app("lastgig");
-    for platform in [LinuxX64, WindowsX64, Android] {
-        let r = feeds::read(&Samples::default(), &app, platform, None)
-            .await
-            .unwrap();
-        assert!(r.file.url.contains("/releases/download/lastgig-v0.1.0/"));
-        // The trusted comment names the file and version, as Orbit requires.
-        let text = base64_decode(r.file.signature.as_deref().unwrap());
-        let comment = text
-            .lines()
-            .find_map(|l| l.strip_prefix("trusted comment: "))
-            .unwrap();
-        assert!(orbit_core::verify::names(comment, &r.file.url, &r.version));
+async fn feed_branches_and_signed_names() {
+    for id in ["lastgig", "boxcar"] {
+        for platform in [LinuxX64, WindowsX64, Android] {
+            let r = feeds::read(&Samples::default(), &app(id), platform, None)
+                .await
+                .unwrap();
+            let folder = format!("/releases/download/{id}-v0.1.0/");
+            assert!(r.file.url.contains(&folder));
+            // The trusted comment names the file and version, as Orbit requires.
+            let text = base64_decode(r.file.signature.as_deref().unwrap());
+            let comment = text
+                .lines()
+                .find_map(|l| l.strip_prefix("trusted comment: "))
+                .unwrap();
+            assert!(orbit_core::verify::names(comment, &r.file.url, &r.version));
+        }
     }
+    let unreleased = Samples {
+        unreleased: true,
+        ..Default::default()
+    };
+    let got = feeds::read(&unreleased, &app("boxcar"), Android, None).await;
+    assert!(matches!(got, Err(FeedError::Unreleased)), "{got:?}");
+    let app = app("lastgig");
     // A file on the feed branch is never something to install.
     let source = edited(
         "lastgig-latest.json",

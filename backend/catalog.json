@@ -1,7 +1,7 @@
 {
   "format": "orbit-catalog",
   "serial": 2,
-  "updated": "2026-12-23",
+  "updated": "2026-12-24",
   "apps": [
     {
       "id": "vortexmc",
@@ -193,6 +193,13 @@
         "windows-x64": {
           "key": "windows-x86_64",
           "kind": "nsis"
+        },
+        "android": {
+          "key": "android-aarch64",
+          "kind": "apk",
+          "package": "com.boxcar.app",
+          "cert_sha256": "56f725b5cc8966385fcaab6a627a7941656c42a3d57c03b292e4d2eff4866e7c",
+          "min_sdk": 29
         }
       }
     }
