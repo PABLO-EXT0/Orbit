@@ -57,7 +57,7 @@ test('the demo shows every status on both devices, in the shape of types.rs', ()
     assert.deepEqual([...new Set(snap.apps.map(a => a.status))].sort(), [...STATUSES].sort());
     assert.deepEqual(Object.keys(snap).sort(), ['apps', 'checked_at', 'checking', 'device', 'log', 'online', 'orbit_update', 'orbit_version', 'settings']);
     for (const a of snap.apps)
-      assert.deepEqual(Object.keys(a).sort(), ['color', 'error', 'has_previous', 'id', 'installed', 'name', 'newest', 'note', 'releases', 'remove_note', 'size', 'status', 'system']);
+      assert.deepEqual(Object.keys(a).sort(), ['close_note', 'color', 'error', 'has_previous', 'id', 'installed', 'name', 'newest', 'note', 'releases', 'remove_note', 'size', 'status', 'system']);
   }
   assert.equal(demoSnapshot('offline', 'pc').online, false);
 });

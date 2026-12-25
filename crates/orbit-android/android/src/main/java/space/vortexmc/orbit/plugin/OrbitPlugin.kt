@@ -15,6 +15,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.toBitmap
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -210,7 +211,9 @@ class OrbitPlugin(private val activity: Activity) : Plugin(activity) {
                 }
                 val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
                 val notification = NotificationCompat.Builder(context, CHANNEL)
-                    .setSmallIcon(context.applicationInfo.icon)
+                    .setSmallIcon(R.drawable.ic_status)
+                    // The app's own icon in full color, always the installed version's.
+                    .setLargeIcon(context.packageManager.getApplicationIcon(context.applicationInfo).toBitmap(192, 192))
                     .setContentTitle(args.title)
                     .setContentText(args.body)
                     .setSilent(true)

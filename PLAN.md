@@ -60,6 +60,7 @@ Each reader returns `{version, date, notes[], file: {url, size, sha256?, signatu
 | Ledger | `latest.json` | sha256 only, plus the certificate |
 | Lastgig, Boxcar | Tauri `latest.json` on the locked `feed` branch | minisign signature per file, on Android also sha256 and the certificate |
 | Sleeve | The same, Android only | minisign signature, sha256 and the certificate |
+| Underpass | The same, Linux and Android | minisign signature per file, on Android also sha256 and the certificate |
 
 - The one address outside releases is `https://raw.githubusercontent.com/<the app's repo>/refs/heads/feed/latest.json`, for Tauri feeds only, without redirects. Files always come from the repository's releases.
 - A missing feed branch means "Not released yet": no error and no retry, the Install button stays off. Once a release has been seen, a missing feed is an error again.

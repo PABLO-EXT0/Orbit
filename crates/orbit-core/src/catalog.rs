@@ -125,6 +125,9 @@ pub struct PlatformSpec {
     /// Said before the app is removed: what removing it does not undo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remove_note: Option<String>,
+    /// Added to the question before an open app is closed for an update: what closing it interrupts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub close_note: Option<String>,
 }
 
 impl Catalog {

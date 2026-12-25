@@ -1,4 +1,4 @@
-// The website's planets (vortexmc.space, swarm/js/planets.js at 2333ee5), copied as they are. Change them there first.
+// The website's planets (vortexmc.space, swarm/js/planets.js at bae8dbb), copied as they are. Change them there first.
 // The planets, as lists of surfaces that little pieces can sit on. A surface says how big it is (A), how densely it is
 // covered (d), where a piece goes, which way it faces and its color (f), and how it moves (k, a number that MOVE knows).
 // A new planet is one more entry in `make`, its size in RADIUS, and its slow turn in TURN. Without them an app gets `plain`.
@@ -902,6 +902,87 @@ const make = {
       ]),
     };
   },
+  // Underpass: a ring of watched ground, and a spiral road going down under it to your server. MOVE's 19 drives the cars.
+  // A car's piece is measured from the middle of its own car; its fourth number is where on the road that car starts.
+  underpass() {
+    const road = s => {
+        const k = Math.max(0, Math.min(1, s / 0.2)),
+          r = 2.15 - 0.65 * k * k * (3 - 2 * k),
+          a = s * TAU * 2.2;
+        return [C(a) * r, 1.2 - (2.8 * Math.max(0, s - 0.08)) / 0.92, S(a) * r];
+      },
+      strip = (from, to, lift, col, o = {}) => ({
+        A: (to - from) * 24,
+        ...o,
+        f: (u, v) => {
+          const p = road(u),
+            r = Math.hypot(p[0], p[2]),
+            d = from + (to - from) * v;
+          return [[p[0] * (1 + d / r), p[1] + lift, p[2] * (1 + d / r)], [0, 1, 0], pc(col, u, v)];
+        },
+      }),
+      ring = (r0, r1, y, col) => ({
+        A: PI * (r1 * r1 - r0 * r0),
+        f: (u, v) => {
+          const r = Math.sqrt(r0 * r0 + (r1 * r1 - r0 * r0) * v),
+            a = u * TAU;
+          return [[C(a) * r, y, S(a) * r], [0, 1, 0], pc(col, r)];
+        },
+      }),
+      wall = (r, y0, y1) => ({
+        A: TAU * r * (y1 - y0),
+        f: (u, v) => {
+          const a = u * TAU;
+          return [[C(a) * r, y0 + (y1 - y0) * v, S(a) * r], [C(a), 0, S(a)], hex(v > 0.7 ? '#3a5a42' : v > 0.35 ? '#2c4536' : '#4a3d2c')];
+        },
+      }),
+      asphalt = hex('#46534d'),
+      line = hex('#ece9cd');
+    const P = [
+      ring(1.86, 2.55, 1.13, hex('#2f5a45')),
+      wall(2.55, 0.8, 1.13),
+      strip(-0.3, 0.3, -0.03, (u, v) => (Math.abs(v - 0.5) < 0.05 && fr(u * 46) < 0.55 ? line : asphalt), { d: 1.15 }),
+      strip(-0.38, -0.3, 0.03, hex('#8affc0'), { d: 1.7 }),
+      strip(0.3, 0.38, 0.03, hex('#8affc0'), { d: 1.7 }),
+      ring(0, 1.9, -2.12, r => hex(r > 1.7 ? '#33473d' : '#1f2d27')),
+    ];
+    // the cameras that watch the open road
+    for (const a of [0.9, 2.7, 4.6]) {
+      const x = C(a) * 2.42,
+        z = S(a) * 2.42;
+      P.push(
+        cyl(0.04, 0.5, 1, hex('#8b9a92'), x, 1.4, z, { d: 2 }),
+        box(0.26, 0.2, 0.26, hex('#c3ccc6'), x, 1.72, z, { d: 2 }),
+        ball([x * 0.93, 1.72, z * 0.93], 0.09, hex('#ff5a40'), { d: 3 }),
+      );
+    }
+    // your server, where the road ends
+    const [ex, ey, ez] = road(1);
+    P.push(box(0.78, 0.56, 0.6, p => hex(p[1] > 0.2 ? '#7d9187' : '#5d7067'), ex, ey - 0.22, ez, { d: 1.5 }));
+    for (let i = 0; i < 4; i++) P.push(ball([ex - 0.24 + i * 0.16, ey - 0.16, ez + 0.32], 0.055, hex('#8affc0'), { d: 3 }));
+    ['#e0603f', '#e8b23c', '#d9d9c6', '#4fa3a5', '#d98a9a', '#7fae5a', '#e0603f', '#e8b23c'].forEach((c, i, all) => {
+      const a = i / all.length,
+        dark = hex('#14201d');
+      // a car is built facing +z, its wheels on the road
+      for (const q of [
+        box(0.3, 0.14, 0.5, hex(c), 0, 0.14, 0),
+        box(0.26, 0.13, 0.25, p => (p[1] > 0.04 ? hex(c) : dark), 0, 0.27, -0.04),
+        ...[-0.16, 0.16].flatMap(x => [-0.15, 0.15].map(z => box(0.06, 0.11, 0.11, dark, x, 0.055, z))),
+        ball([0, 0.15, 0.27], 0.05, hex('#fff3c9')),
+      ])
+        P.push({
+          A: q.A,
+          d: 2,
+          k: 19,
+          f: (u, v, k) => {
+            const [p, n, col] = q.f(u, v, k),
+              o = road(a);
+            return [p, n, col, a, [o[0] + p[0], o[1] + p[1], o[2] + p[2]]];
+          },
+        });
+    });
+    return { r: 2.75, p: P };
+  },
   plain() {
     const g = (w, h) => box(w, h, 0.62, p => ml([176, 184, 198], Math.abs(p[2]) > 0.3 ? 1.12 : 0.86), 0, 0, 0);
     return { r: 2.5, p: [g(2.7, 0.78), { ...g(0.78, 2.7) }, torus(2.2, 0.05, [190, 197, 210], { k: 24, a: 0.3, d: 1.5 })] };
@@ -910,7 +991,7 @@ const make = {
 const cache = {};
 // How far each planet reaches from its middle, so that all of them can be drawn at the same size.
 
-export const RADIUS = { orbit: 4.35, vortexmc: 3, ledger: 2.75, cueform: 2.7, grabbit: 2.65, vidsize: 2.75, lastgig: 2.85, boxcar: 2.62, sleeve: 2.75, plain: 2.5 };
+export const RADIUS = { orbit: 4.35, vortexmc: 3, ledger: 2.75, cueform: 2.7, grabbit: 2.65, vidsize: 2.75, lastgig: 2.85, boxcar: 2.62, sleeve: 2.75, underpass: 2.75, plain: 2.5 };
 
 // cols by rows pieces for one planet, in reading order, so that shapes flow into each other.
 export function gen(kind, cols, rows, slot) {
@@ -984,6 +1065,7 @@ vec3 obj(vec4 q,vec4 m,out vec3 n,out int g){int w=int(q.w+.5);g=w/32;int k=w-g*
  else if(k==18){float c=t*.3,d=mod(a-floor(c)-smoothstep(.3,1.,fract(c)),5.),h=d,o=0.;if(d>4.){h=4.*(5.-d);o=sin((d-4.)*3.14159);}
  float z=(a<.5?-.055:a<1.5?.05:a<2.5?-.03:a<3.5?.065:-.045)-o*.35;mat2 R=mat2(cos(z),sin(z),-sin(z),cos(z));p.xy=R*p.xy;p+=vec3(o*2.1,-1.+h*.52+o*.3,.5-h*.24);
  float f=-(h-2.)*.17*e;mat2 F=mat2(cos(f),sin(f),-sin(f),cos(f));p.xy=F*(p.xy-vec2(0.,-2.6))+vec2(0.,-2.6);}
+ else if(k==19){float s=fract(a+t*.04),h=smoothstep(0.,.2,s),r=2.15-.65*h,A=s*13.82301;float c=cos(-A),d=sin(-A);p*=smoothstep(0.,.04,s)*smoothstep(1.,.96,s);p=vec3(p.x*c+p.z*d,p.y,p.z*c-p.x*d);n=ry(n,-A);p+=vec3(cos(A)*r,1.2-2.8*max(0.,s-.08)/.92+e*.12*abs(sin(t*5.+a*20.)),sin(A)*r);}
  else if(k==20){float A=t*.45;p+=vec3(cos(A)*a,.75+sin(A*2.)*.3,sin(A)*a);b=false;}
  else if(k>=24){p=TL[k-24]*ry(p,t*a);n=TL[k-24]*ry(n,t*a);b=false;}
  if(b){p=B[g]*p;n=B[g]*n;}n=G[g]*n;return G[g]*p*s.z;}`;
@@ -998,6 +1080,7 @@ export const TURN = {
   lastgig: t => [0.2, Math.sin(t * 0.4) * 0.5, 0],
   boxcar: t => [0.55, Math.sin(t * 0.23) * 0.5, -0.24],
   sleeve: t => [-0.08, Math.sin(t * 0.3) * 0.22 - 0.06, 0],
+  underpass: t => [0.5, Math.sin(t * 0.25) * 0.55 - 0.15, 0],
   plain: t => [0, Math.sin(t * 0.6) * 0.6, 0],
 };
 // All planets at once, sharing the pieces: `counts` says how many planets each row holds.

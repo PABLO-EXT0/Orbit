@@ -1,0 +1,19 @@
+{
+  "version": "0.4.0",
+  "versionCode": 5,
+  "notes": "- fix: keep a queued resume, and keep home reachable for paused apps\n- feat: let Lastgig pause chosen apps while the VPN stays on, version 0.4.0\n- test: make the network namespaces on older iproute2 too\n- fix: reconnect after a helper restart, repair the kill switch and routes, and close review findings\n- feat: Linux app, its AppImage and release, version 0.3.0\n- feat: Linux helper with the engine, kill switch and network restore, tested in namespaces\n- fix: show the traffic that goes through the tunnel\n- feat: speed test, DNS choice, apps that skip the VPN, live traffic and start after a restart\n- fix: check certificates around the VPN, and close the gaps around the trust question\n- fix: pin self-made certificates after asking, and close the leaks found in review",
+  "pub_date": "2026-12-25T05:07:48Z",
+  "certSha256": "c2c31d96e1a6df19a58a2f07fa6a1c318102c1c4f0dd97c963acf905b68d1f76",
+  "platforms": {
+    "android-aarch64": {
+      "url": "https://github.com/PABLO-EXT0/Underpass/releases/download/v0.4.0/Underpass-0.4.0-android.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRS0Y2MTJmOCsrOWxuQ05LTXcreWt4MXJxbGtaWG5FK0FlUys1UUc3WC94NDRFd1ljL0NTV1RhMUJmNWtXeTR0NmN5ZTBwRmJ2VVBPbEw4TWd6WWRYZ3ZsaFl5ZGk0UndBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTc1MjY3CWZpbGU6VW5kZXJwYXNzLTAuNC4wLWFuZHJvaWQuYXBrCXZlcnNpb246MC40LjAKM1NONXNnVnA4cm5QQWNwbGdOVGxPZUsrVGxIRW5LVGFTWVBKSDBjWVB3RGZZNk4wU1JObWpBeWNYanpVYzV0RVNlSE9VSXJYYkNxekFGOHhoc0JBQVE9PQo=",
+      "sha256": "81ecb0546548d6318e38b399e2dbba9c19d07007ec59883878ce85e3f34ddc95"
+    },
+    "linux-x86_64": {
+      "url": "https://github.com/PABLO-EXT0/Underpass/releases/download/v0.4.0/Underpass-0.4.0-linux-x86_64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRS0Y2MTJmOCsrOXBHeUtTZnlzRGhxTmJZdytnMFF4NXhScnFoWVNIdFE1Rk1zNThYcUVENFBHSXNCTTZXdnhST2FrNzlDaTdFWmVwc1V5TUlheFpQSkxoZXlxN3lGOEFvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTc1MjY3CWZpbGU6VW5kZXJwYXNzLTAuNC4wLWxpbnV4LXg4Nl82NC5BcHBJbWFnZQl2ZXJzaW9uOjAuNC4wClloaVduQ01WT1pveTZDNXVKL3phVDV1ZDNiRFlwSUhYSXVGeE9Lek9pTG9MUFF2ZXpVczNONlZPTU5EalBNNm05SmdJRHlRdkNOVnRGYWR3dGtNWkNnPT0K",
+      "sha256": "bd642df7ea4f3bee228ba4c55d400c893ff606bd163915c7d4f50220585613a3"
+    }
+  }
+}
