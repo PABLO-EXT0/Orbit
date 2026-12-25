@@ -243,7 +243,7 @@
           "key": "linux-x86_64",
           "kind": "appimage",
           "close_note": "Your VPN disconnects while Underpass updates. Press Connect again afterwards, unless it connects by itself when it opens.",
-          "remove_note": "Underpass's helper service stays installed. To remove it too, first run this in a terminal: sudo /usr/local/lib/underpass/underpass-helper uninstall"
+          "remove_note": "Underpass's helper service stays installed. To remove it too, first run this in a terminal: sudo /usr/local/lib/underpass/underpass-helper uninstall. That also deletes what unlocks your saved servers, so keep your server link."
         },
         "android": {
           "key": "android-aarch64",
