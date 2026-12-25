@@ -181,6 +181,30 @@ function tunnel() {
   ];
 }
 
+// Sweep: the wrecking ball knocking the top off a tower, and the park that is left
+function wrecker() {
+  const stripes = c => p => Math.abs(p[1]) < .06 && Math.abs(((p[0] * 4 + 9) % 1) - .5) < .28 ? '#fff0c8' : c;
+  const at = [-.55, 0, 0];
+  return [
+    box(.62, .34, .62, stripes('#ff7a59'), [at[0], -.66, 0]),
+    box(.62, .34, .62, stripes('#ff7a59'), [at[0], -.3, 0]),
+    box(.62, .34, .62, stripes('#ff7a59'), [at[0], .06, 0], { mo: 15 }),
+    box(.3, .3, .3, '#ff9a7d', [-.62, .4, .06], { rz: .3, mo: 15 }),
+    box(1.7, .12, .9, '#6a4457', [0, -.9, 0]),
+    box(.05, 1.0, .05, '#cbaab3', [.35, .45, 0], { mo: 14, d: 4 }),
+    ball(.33, '#9aa0ad', [.35, -.22, 0], { mo: 14 }),
+    box(.9, .1, .12, '#e0b13a', [.6, 1.0, 0], { d: 2 }),
+    box(.12, 1.85, .12, '#e0b13a', [.98, .07, 0]),
+  ];
+}
+function park() {
+  const tree = (x, z, s, c) => [
+    cyl(.06 * s, .26 * s, 1, '#7a5142', [x, -.62 + .13 * s, z], { d: 2 }),
+    ...[0, 1, 2].map(i => cyl((.36 - i * .09) * s, .22 * s, 1, c, [x, -.62 + (.36 + i * .2) * s, z], { mo: 13 })),
+  ];
+  return [box(1.7, .16, 1.2, '#2f6b46', [0, -.72, 0]), ...tree(-.45, -.1, 1.5, '#48935d'), ...tree(.35, .2, 1.1, '#57a86c'), ...tree(.55, -.35, .8, '#3f8a57')];
+}
+
 // How the parts of a model move once the pieces have arrived. The numbers are a part's `mo` in shapes.js.
 export const MORPH = `vec2 turnAt(vec2 p,vec2 o,float a){float c=cos(a),s=sin(a);p-=o;return o+vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
 void anim(int k,inout vec3 p,inout vec3 n,float t){
@@ -196,6 +220,8 @@ void anim(int k,inout vec3 p,inout vec3 n,float t){
  else if(k==11){p.xy=vec2(.32,.34)+(p.xy-vec2(.32,.34))*(1.+sin(t*3.)*.2);}
  else if(k==12){p.z+=fract(t*.45+.5)*1.7-.85;}
  else if(k==13){p.y+=max(0.,sin(t*5.-p.x*4.))*.09;}
+ else if(k==14){float a=sin(t*2.4)*.62;p.xy=turnAt(p.xy,vec2(.35,.95),a);n.xy=turnAt(n.xy,vec2(0.),a);}
+ else if(k==15){float h=pow(max(0.,-sin(t*2.4)),8.);p.x-=h*.2;p.y+=h*.09;}
 }
 /* Moves one piece k of the way (0 to 1) from where the planet has it (p, n, paint, big) to its place in the
    model (q, qn, qc: the Q, N and C of sample()). r is the piece's own number from 0 to 1, size the planet's
@@ -220,6 +246,7 @@ export const SHAPES = {
   boxcar: [engine],
   sleeve: [photo],
   underpass: [tunnel],
+  sweep: [wrecker, park],
 };
 
 /* n points over a model: where (x, y, z, how it moves), which way each faces, and its color and size.

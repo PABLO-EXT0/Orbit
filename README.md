@@ -10,6 +10,7 @@ Orbit installs, opens and updates PABLO's apps on Linux, Windows and Android.
 | Lastgig, Boxcar | yes | yes | yes |
 | Sleeve | | | yes |
 | Underpass | yes | | yes |
+| Sweep | yes | | yes |
 
 Download it from the [latest release](https://github.com/PABLO-EXT0/Orbit/releases/latest). The plan is in [PLAN.md](PLAN.md).
 
