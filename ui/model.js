@@ -31,6 +31,12 @@ function totalText(apps) {
   return (known.length < apps.length ? 'at least ' : '') + mb(sum);
 }
 
+/* What is still to come over the network, as a sentence */
+function toFetch(apps) {
+  const left = apps.filter(a => !a.downloaded);
+  return left.length ? `${totalText(left).replace(/^./, c => c.toUpperCase())} to download.` : 'Downloaded already, ready to install.';
+}
+
 /* p is the last progress event of this app, if any. `at` is when it arrived. */
 function stepText(p) {
   if (p?.step === 'download') return p.total ? `${mb(p.done)} of ${mb(p.total)}` : 'Downloading';
@@ -58,7 +64,7 @@ function stepHint(p, self, now = Date.now()) {
     verify: 'Making sure the file is genuine.',
     close: 'Asking it to close.',
     install: 'Putting the new version in place.',
-    confirm: 'Android is asking. Answer its question to go on.',
+    confirm: 'Android is asking. If you see no question, press Install.',
     reopen: self ? 'Orbit restarts now. The window closes for a moment.' : 'Opening the new version.',
   }[p?.step] ?? 'Getting ready.';
 }
@@ -70,8 +76,8 @@ function line(app, device, progress) { // one short sentence on where an app sta
   if (app.old_copy && app.status === 'ok') return 'Remove old copy first';
   return {
     none: OTHER[device],
-    absent: app.newest == null ? noteText(app) ?? 'Not installed' : 'Not installed, ' + mb(app.size),
-    update: `${app.newest ?? 'An update'} is ready`,
+    absent: app.newest == null ? noteText(app) ?? 'Not installed' : app.downloaded ? 'Downloaded, not installed' : 'Not installed, ' + mb(app.size),
+    update: `${app.newest ?? 'An update'} is ${app.downloaded ? 'downloaded' : 'ready'}`,
     ok: app.installed ?? 'Installed',
     busy: stepText(progress),
     fail: 'Failed',
@@ -106,7 +112,7 @@ function headline(snap, progress = {}, now = Date.now()) {
   if (!snap.online) return ['No internet', 'Your installed apps still open. ' + checkedText(snap.checked_at, now)];
   if (w.length) {
     const n = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][w.length] ?? w.length;
-    return [`${n} update${w.length > 1 ? 's' : ''}`, `${listText(w.map(a => a.name))}. ${totalText(w).replace(/^./, c => c.toUpperCase())} to download.`];
+    return [`${n} update${w.length > 1 ? 's' : ''}`, `${listText(w.map(a => a.name))}. ${toFetch(w)}`];
   }
   if (snap.orbit_update) return ['Orbit update', `Orbit ${snap.orbit_update} is ready.`];
   if (failed) return [failed === 1 ? 'One app failed' : failed + ' apps failed', 'Open it to see what to do.'];
@@ -117,6 +123,8 @@ function headline(snap, progress = {}, now = Date.now()) {
 
 /* The one main button of an app: [command, label]. A null command cannot be pressed. */
 function action(app, device) {
+  // Already on the device, so pressing it downloads nothing.
+  if (app.downloaded && ['absent', 'update', 'unknown', 'fail'].includes(app.status)) return ['install', 'Install'];
   return {
     none: [null, OTHER[device]],
     absent: app.newest == null ? [null, noteText(app) ?? 'Not checked yet'] : ['install', 'Install'],

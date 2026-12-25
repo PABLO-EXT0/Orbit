@@ -69,6 +69,8 @@ pub fn run() {
             commands::update_all,
             commands::running,
             commands::cancel,
+            commands::ask_again,
+            commands::stop_asking,
             commands::open,
             commands::remove,
             commands::rollback,

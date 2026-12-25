@@ -57,7 +57,7 @@ test('the demo shows every status on both devices, in the shape of types.rs', ()
     assert.deepEqual([...new Set(snap.apps.map(a => a.status))].sort(), [...STATUSES].sort());
     assert.deepEqual(Object.keys(snap).sort(), ['apps', 'checked_at', 'checking', 'device', 'log', 'online', 'orbit_update', 'orbit_version', 'settings']);
     for (const a of snap.apps)
-      assert.deepEqual(Object.keys(a).sort(), ['close_note', 'color', 'error', 'has_previous', 'id', 'installed', 'name', 'newest', 'note', 'releases', 'remove_note', 'size', 'status', 'system']);
+      assert.deepEqual(Object.keys(a).sort(), ['close_note', 'color', 'downloaded', 'error', 'has_previous', 'id', 'installed', 'name', 'newest', 'note', 'releases', 'remove_note', 'size', 'status', 'system']);
   }
   assert.equal(demoSnapshot('offline', 'pc').online, false);
 });
@@ -71,6 +71,16 @@ test('every status has words and a button', () => {
     }
   assert.equal(action({ status: 'unknown' }, 'pc')[1], 'Update');
   assert.equal(action({ status: 'absent', newest: null }, 'pc')[0], null);
+});
+
+test('a download that is waiting says Install and needs nothing from the network', () => {
+  const { demoSnapshot, headline, line, action } = load();
+  const app = { status: 'update', newest: '3.6.121', downloaded: true, size: 3e6 };
+  assert.deepEqual(plain(action(app, 'phone')), ['install', 'Install']);
+  assert.equal(line(app, 'phone'), '3.6.121 is downloaded');
+  const snap = demoSnapshot('updates', 'phone');
+  for (const a of snap.apps) a.downloaded = true;
+  assert.match(headline(snap)[1], /Downloaded already, ready to install\.$/);
 });
 
 test('headlines', () => {

@@ -4,9 +4,10 @@
 //! cut download stays as `<name>.part` and is resumed with `Range` and `If-Range`; a
 //! file that fails its [`Proof`] is deleted. To cancel, drop the future.
 
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use reqwest::{header, Client, Response, StatusCode, Url};
 use tokio::io::AsyncWriteExt;
@@ -16,6 +17,8 @@ use crate::verify::{Proof, VerifyError};
 /// "Files above 600 MB" are refused.
 pub const MAX_SIZE: u64 = 600_000_000;
 const MAX_REDIRECTS: usize = 5;
+/// A part that was not touched for this long is not going to be resumed.
+const STALE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 const GITHUB_FILE_HOSTS: [&str; 3] = [
     "https://objects.githubusercontent.com/",
     "https://release-assets.githubusercontent.com/",
@@ -202,8 +205,47 @@ impl Downloader {
         Ok(size)
     }
 
+    /// The file of an earlier [`Downloader::fetch`] of this job, if it is still
+    /// here and still passes its proof. Nothing is asked of the network.
+    pub async fn cached(&self, job: Job<'_>) -> Option<PathBuf> {
+        let done = self.dir.join(done_name(&job).ok()?);
+        check(job.proof, &done).await.ok()?.ok()?;
+        Some(done)
+    }
+
+    /// The name in the download folder that [`Downloader::fetch`] gives this job.
+    pub fn file_name(job: &Job<'_>) -> Result<String, DownloadError> {
+        done_name(job)
+    }
+
+    /// Deletes every file that is not in `keep`, except parts that may still be
+    /// resumed. Does nothing while a download is running.
+    pub async fn sweep(&self, keep: &BTreeSet<String>) {
+        let Ok(_turn) = self.one_at_a_time.try_lock() else {
+            return;
+        };
+        let Ok(mut entries) = tokio::fs::read_dir(&self.dir).await else {
+            return;
+        };
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if keep.contains(&name) {
+                continue;
+            }
+            if name.ends_with(".part") || name.ends_with(".part.from") {
+                let age = entry.metadata().await.ok().and_then(|m| m.modified().ok());
+                let age = age.and_then(|at| SystemTime::now().duration_since(at).ok());
+                if age.is_none_or(|age| age < STALE) {
+                    continue;
+                }
+            }
+            let _ = tokio::fs::remove_file(entry.path()).await;
+        }
+    }
+
     /// Downloads, or resumes, and verifies. The returned file has passed its proof and
     /// keeps the URL's file name as its ending; the caller deletes it after installing.
+    /// A file that is already here and passes is returned without any request.
     /// `progress(done, total)` is called for every piece received.
     pub async fn fetch(
         &self,
@@ -218,28 +260,28 @@ impl Downloader {
         if !job.policy.allows(&url, false) {
             return Err(DownloadError::Refused);
         }
-        let file_name = url.path_segments().and_then(|mut s| s.next_back());
-        let file_name = safe_name(file_name.unwrap_or_default())?;
-        let name = safe_name(job.name)?;
+        let done = done_name(&job)?;
 
         tokio::fs::create_dir_all(&self.dir).await?;
-        let part = self.dir.join(format!("{name}.part"));
-        let note = self.dir.join(format!("{name}.part.from"));
+        let part = self.dir.join(format!("{done}.part"));
+        let note = self.dir.join(format!("{done}.part.from"));
+        let done = self.dir.join(done);
+        if len(&done).await.is_some() {
+            if check(job.proof, &done).await?.is_ok() {
+                return Ok(done);
+            }
+            tokio::fs::remove_file(&done).await?;
+        }
 
         let complete = job.size.is_some() && job.size == len(&part).await;
         if !complete {
             self.receive(&job, &part, &note, &mut progress).await?;
         }
 
-        let (proof, checked) = (job.proof.clone(), part.clone());
-        let result = tokio::task::spawn_blocking(move || proof.check_file(&checked))
-            .await
-            .map_err(io::Error::other)?;
-        if let Err(error) = result {
+        if let Err(error) = check(job.proof, &part).await? {
             discard(&part, &note).await;
             return Err(error.into());
         }
-        let done = self.dir.join(format!("{name}-{file_name}"));
         tokio::fs::rename(&part, &done).await?;
         let _ = tokio::fs::remove_file(&note).await;
         Ok(done)
@@ -427,6 +469,22 @@ fn safe_name(name: &str) -> Result<&str, DownloadError> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"-_.+".contains(&b));
     fine.then_some(name).ok_or(DownloadError::Name)
+}
+
+/// `<name>-<the URL's file name>`.
+fn done_name(job: &Job<'_>) -> Result<String, DownloadError> {
+    let url = Url::parse(job.url).map_err(|_| DownloadError::Refused)?;
+    let file_name = url.path_segments().and_then(|mut s| s.next_back());
+    let file_name = safe_name(file_name.unwrap_or_default())?;
+    Ok(format!("{}-{file_name}", safe_name(job.name)?))
+}
+
+/// Hashing runs off the async threads.
+async fn check(proof: &Proof, file: &Path) -> io::Result<Result<(), VerifyError>> {
+    let (proof, file) = (proof.clone(), file.to_path_buf());
+    tokio::task::spawn_blocking(move || proof.check_file(&file))
+        .await
+        .map_err(io::Error::other)
 }
 
 async fn len(path: &Path) -> Option<u64> {

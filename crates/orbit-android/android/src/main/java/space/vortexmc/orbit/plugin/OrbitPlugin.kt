@@ -42,6 +42,11 @@ class InstallArgs {
 }
 
 @InvokeArg
+class LabelArgs {
+    lateinit var label: String
+}
+
+@InvokeArg
 class NotifyArgs {
     lateinit var title: String
     lateinit var body: String
@@ -118,10 +123,16 @@ class OrbitPlugin(private val activity: Activity) : Plugin(activity) {
             return
         }
 
-        val installer = packages.packageInstaller
+        val id = session(args.packageName, apk)
+        Jobs.onMain { commit(Jobs.add(context, invoke, args.label, id, args.packageName, apk)) }
+    }
+
+    /** A session with the file written into it, not committed yet. */
+    private fun session(packageName: String, apk: File): Int {
+        val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
         // Android then refuses the session if the file is a different package.
-        params.setAppPackageName(args.packageName)
+        params.setAppPackageName(packageName)
         params.setSize(apk.length())
         // No update ownership: each app's own updater has to keep working.
         val id = installer.createSession(params)
@@ -136,13 +147,51 @@ class OrbitPlugin(private val activity: Activity) : Plugin(activity) {
             Jobs.abandon(context, id)
             throw e
         }
+        return id
+    }
+
+    /** Makes Android ask about the job's session. */
+    private fun commit(job: Jobs.Job) {
+        val id = job.session ?: return
+        try {
+            context.packageManager.packageInstaller.openSession(id).use { it.commit(report(job.id)) }
+        } catch (e: Exception) {
+            Jobs.fail(context, job, "${job.label} could not be installed. Try again.")
+        }
+    }
+
+    /** A question that was lost cannot be shown twice for sure, so it gets a new session. */
+    @Command
+    fun askAgain(invoke: Invoke) {
+        val args = invoke.parseArgs(LabelArgs::class.java)
         Jobs.onMain {
-            val job = Jobs.add(context, invoke, args.label, id)
-            try {
-                installer.openSession(id).use { it.commit(report(job.id)) }
-            } catch (e: Exception) {
-                Jobs.fail(context, job, "${args.label} could not be installed. Try again.")
+            val job = Jobs.waiting(args.label)
+            val name = job?.packageName
+            val apk = job?.apk
+            if (job == null || name == null || apk == null) {
+                invoke.resolve()
+                return@onMain
             }
+            worker.execute {
+                try {
+                    val id = session(name, apk)
+                    Jobs.onMain {
+                        if (Jobs.renew(context, job, id)) commit(job) else Jobs.abandon(context, id)
+                        invoke.resolve()
+                    }
+                } catch (e: Exception) {
+                    invoke.reject("Android could not be asked again. Press Not now and try again.")
+                }
+            }
+        }
+    }
+
+    @Command
+    fun stopAsking(invoke: Invoke) {
+        val args = invoke.parseArgs(LabelArgs::class.java)
+        Jobs.onMain {
+            Jobs.waiting(args.label)?.let { Jobs.fail(context, it, "stopped") }
+            invoke.resolve()
         }
     }
 

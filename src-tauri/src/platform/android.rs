@@ -37,6 +37,11 @@ pub fn installed(handle: &AppHandle, app: &CatalogApp) -> Result<Option<Installe
     }))
 }
 
+/// Asks Android's install question again, or gives it up.
+pub fn question(handle: &AppHandle, label: &str, stop: bool) -> Result<(), String> {
+    plugin(handle).question(label, stop)
+}
+
 pub fn metered(handle: &AppHandle) -> Result<bool, String> {
     plugin(handle).metered()
 }

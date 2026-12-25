@@ -57,6 +57,16 @@ pub async fn cancel(hub: Orbit<'_>, id: String) -> Result {
 }
 
 #[tauri::command]
+pub async fn ask_again(hub: Orbit<'_>, id: String) -> Result {
+    hub.ask_again(&id).await
+}
+
+#[tauri::command]
+pub async fn stop_asking(hub: Orbit<'_>, id: String) -> Result {
+    hub.stop_asking(&id).await
+}
+
+#[tauri::command]
 pub async fn open(hub: Orbit<'_>, id: String) -> Result {
     hub.open(&id).await
 }

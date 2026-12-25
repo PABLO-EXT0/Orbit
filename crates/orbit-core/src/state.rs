@@ -31,10 +31,27 @@ pub struct Store {
     /// What the last good check found. Only for showing: an install reads the feed again.
     pub latest: BTreeMap<String, FeedRelease>,
     pub history: BTreeMap<String, History>,
+    /// Downloads that are checked and waiting to be installed, per app.
+    pub ready: BTreeMap<String, Ready>,
     /// Unix seconds of the last check that read at least one feed.
     pub checked_at: Option<i64>,
     /// `id@version` that a notification already named.
     pub notified: BTreeSet<String>,
+}
+
+/// One finished download.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Ready {
+    pub release: FeedRelease,
+    /// Its name in the download folder.
+    pub file: String,
+}
+
+impl Ready {
+    /// Whether this is the download of `release`. Notes and dates do not matter.
+    pub fn is_of(&self, release: &FeedRelease) -> bool {
+        self.release.version == release.version && self.release.file == release.file
+    }
 }
 
 impl Store {
@@ -164,6 +181,10 @@ pub fn view(
         })
     });
     let newest = latest.map(|r| r.version.clone());
+    let downloaded = store
+        .ready
+        .get(&app.id)
+        .is_some_and(|r| latest.is_some_and(|l| r.is_of(l)));
     let old_copy = made && found.is_some_and(|f| f.other_signer);
     let remove_note = platform
         .and_then(|p| app.platforms.get(&p))
@@ -202,6 +223,7 @@ pub fn view(
         newest,
         size: latest.and_then(|r| r.file.size),
         releases,
+        downloaded,
         error: error.filter(|_| status == Status::Fail).map(str::to_string),
         note: old_copy.then(|| {
             let what = format!(
@@ -300,6 +322,25 @@ mod tests {
         store.installed_now(app, "1.0.0", 2);
         store.distrust("cueform");
         assert_eq!(store.seen["cueform"], "2.0.0");
+    }
+
+    #[test]
+    fn downloaded_only_while_it_is_the_newest() {
+        let catalog = Catalog::builtin();
+        let app = catalog.app("cueform").unwrap();
+        let mut store = Store::default();
+        store.found(app, release("1.2.0"));
+        store.ready.insert(
+            "cueform".into(),
+            Ready {
+                release: release("1.2.0"),
+                file: "a".into(),
+            },
+        );
+        let shown = |store: &Store| view(app, None, store, None, false, None).downloaded;
+        assert!(shown(&store));
+        store.found(app, release("1.3.0"));
+        assert!(!shown(&store));
     }
 
     #[test]

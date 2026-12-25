@@ -6,6 +6,7 @@ import android.content.pm.PackageInstaller
 import android.os.Handler
 import android.os.Looper
 import app.tauri.plugin.Invoke
+import java.io.File
 
 /** How long Android and the person have to answer. */
 private const val ANSWER_MS = 10 * 60 * 1000L
@@ -16,12 +17,17 @@ private const val ANSWER_MS = 10 * 60 * 1000L
  */
 internal object Jobs {
     class Job(
-        val id: Int,
+        var id: Int,
         val invoke: Invoke,
         val label: String,
         /** The session to abandon if this job is given up; null for a removal. */
-        val session: Int?,
+        var session: Int?,
+        /** What is being installed, to ask about it again; null for a removal. */
+        val packageName: String? = null,
+        val apk: File? = null,
     ) {
+        lateinit var timeout: Runnable
+
         /** Android's question, kept until Orbit is in front and may show it. */
         var question: Intent? = null
     }
@@ -40,14 +46,37 @@ internal object Jobs {
     }
 
     /** A new job replaces one that never got an answer. */
-    fun add(context: Context, invoke: Invoke, label: String, session: Int?): Job {
+    fun add(
+        context: Context,
+        invoke: Invoke,
+        label: String,
+        session: Int?,
+        packageName: String? = null,
+        apk: File? = null,
+    ): Job {
         job?.let { fail(context, it, "Android did not finish with ${it.label}. Try again.") }
-        val added = Job(++lastId, invoke, label, session)
+        val added = Job(++lastId, invoke, label, session, packageName, apk)
+        added.timeout = Runnable {
+            fail(context, added, "Android did not answer for $label. Try again.")
+        }
         job = added
-        main.postDelayed({
-            if (job === added) fail(context, added, "Android did not answer for $label. Try again.")
-        }, ANSWER_MS)
+        main.postDelayed(added.timeout, ANSWER_MS)
         return added
+    }
+
+    /** The install named [label] that has no answer yet. */
+    fun waiting(label: String): Job? = job?.takeIf { it.label == label && it.session != null }
+
+    /** Swaps in a new session. The old one's late answers then match nothing. */
+    fun renew(context: Context, renewed: Job, session: Int): Boolean {
+        if (job !== renewed) return false
+        renewed.id = ++lastId
+        abandon(context, renewed.session)
+        renewed.session = session
+        renewed.question = null
+        main.removeCallbacks(renewed.timeout)
+        main.postDelayed(renewed.timeout, ANSWER_MS)
+        return true
     }
 
     fun fail(context: Context, failed: Job, message: String) {

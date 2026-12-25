@@ -57,6 +57,7 @@ function demoSnapshot(scenario, device, now = Date.now()) {
       close_note: id === 'underpass' && device === 'pc' ? 'Your VPN disconnects while Underpass updates. Press Connect again afterwards, unless it connects by itself when it opens.' : null,
       remove_note: id !== 'lastgig' || !made ? null : device === 'pc' ? 'Its helper service stays installed. To remove it too, first use Setup, Remove helper inside Lastgig.' : null,
       releases: rel.map(([version, date, notes]) => ({ version, date, notes })),
+      downloaded: false,
       system: false, has_previous: status === 'update' && installed != null,
       error: status === 'fail' ? 'The download stopped half way. Check the internet and try again. Nothing was changed.' : null,
     };
@@ -102,6 +103,8 @@ function demoBackend(scenario, device) {
       return { checked: snap.online ? snap.apps.filter(a => a.status !== 'none' && a.newest).length : 0, updates: wants(snap).map(a => a.name), failed: [], offline: !snap.online, list_failed: false, notes_failed: false, limited: false, limited_until: null };
     },
     running: open,
+    ask_again: () => {},
+    stop_asking: ({ id }) => { stop(id); const a = find(id); if (a) { a.status = idle(a); a.downloaded = true; changed(); } },
     install: ({ id, close }) => install(id, close && open().includes(id)),
     update_all: ({ close }) => wants(snap).forEach(a => install(a.id, close && open().includes(a.id))),
     cancel: ({ id }) => {
