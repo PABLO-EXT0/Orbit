@@ -219,7 +219,8 @@ function createHome(root, hooks) {
     if (g.own) mode.up(g.moved); else if (!g.moved && g.kind === 'space' && e.type === 'pointerup') mode?.tap?.(g.from);
     // the click that ends a drag or a long hold is not a press
     if (held) s.dragged = true;
-    if (g.moved || held) setTimeout(() => { s.dragged = false; }, 0);
+    // (a web view may send that click a moment later, so a hold waits longer for it)
+    if (g.moved || held) setTimeout(() => { s.dragged = false; }, held ? 400 : 0);
     held = false;
   }
 
@@ -256,6 +257,7 @@ function createHome(root, hooks) {
       onRing(an, (.93 + .14 * w.out) * st.squeeze, w.home ??= V()); w.pos.copy(w.home).add(w.off); w.pos.y += Math.sin(t * 1.1 + i * 1.7) * L.R * .05;
       if (w.foc > .001) w.pos.lerp(L.focus, smooth(clamp(w.foc))); w.r = lerp(L.R * (.8 + near * .24 - w.out * .06), L.focusR, smooth(clamp(w.foc)));
       // what it has turned into: a new one each time, chosen while it is still a planet
+      if (!s.app) w.peek = 0; // left its page
       const playing = st.hover === a.id || st.held === a.id || w.peek > st.clock;
       if (playing && !w.morph) { w.o.next(); w.shown = st.clock; }
       w.morph = clamp(w.morph + (playing ? dt / .75 : -dt / .6));
@@ -274,7 +276,7 @@ function createHome(root, hooks) {
       if (!L.pc && w.foc < .05) { const lim = Math.max(0, L.w / 2 - w.r - 1); x = clamp(x, -lim, lim); w.g.position.x = w.pos.x = x / z; }
       w.x = L.w / 2 + x; w.y = L.h / 2 - y; w.el.style.transform = `translate(${(L.w / 2 + x).toFixed(1)}px,${(L.h / 2 - y).toFixed(1)}px)`;
       // a model reaches further down than the ball it came from, so the name makes room
-      w.el.style.setProperty('--R', (w.r * (1 + smooth(w.morph) * .36 * (1 - w.foc))).toFixed(1) + 'px'); w.el.style.setProperty('--o', (st.labels * (1 - w.foc)).toFixed(2)); w.el.style.zIndex = w.foc > .05 ? 50 : playing ? 30 : Math.round(near * 20) + 1;
+      w.reach = w.r * (1 + smooth(w.morph) * .36 * (1 - w.foc)); w.el.style.setProperty('--R', w.reach.toFixed(1) + 'px'); w.el.style.setProperty('--o', (st.labels * (1 - w.foc)).toFixed(2)); w.el.style.zIndex = w.foc > .05 ? 50 : playing ? 30 : Math.round(near * 20) + 1;
     });
     labels(dt);
     // your device
@@ -304,7 +306,7 @@ function createHome(root, hooks) {
       for (const w of all) { const x = w.x - L.w / 2; w.el.style.setProperty('--x', clamp(0, 92 - L.w / 2 - x, L.w / 2 - 92 - x).toFixed(1) + 'px'); w.el.style.removeProperty('--y'); w.el.classList.remove('over'); }
       return;
     }
-    const top = w => w.y + w.r * .8;
+    const top = w => w.y + w.reach * .8;
     const seen = all.filter(w => w.box && w.foc < .5), want = new Map(seen.map(w => [w, inside(w, 0)]));
     for (let pass = 0; pass < 3; pass++) for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++) {
       const a = seen[i], b = seen[j], apart = a.x + want.get(a) - b.x - want.get(b); let push = 0;
