@@ -105,6 +105,11 @@ fn rule_name(id: &str, number: usize) -> String {
 /// and without taking the focus.
 pub fn hold(ctl: &Ctl, id: &str, spots: &[Spot]) {
     for (number, spot) in spots.iter().enumerate() {
+        // A rule for no class would take every such window; this one is moved
+        // once it is there.
+        if spot.class.is_empty() {
+            continue;
+        }
         let name = rule_name(id, number);
         let (Some(name), Some(class), Some(workspace)) =
             (lua(&name), lua(&exactly(&spot.class)), lua(&spot.workspace))
@@ -139,8 +144,12 @@ pub fn settle(ctl: &Ctl, id: &str, pids: &dyn Fn() -> Vec<i32>, spots: &[Spot], 
     let came = |ctl: &Ctl| {
         let pids = pids();
         clients(ctl).is_some_and(|list| {
-            list.iter()
-                .any(|c| pids.contains(&c.pid) || spots.iter().any(|s| s.class == c.class))
+            list.iter().any(|c| {
+                pids.contains(&c.pid)
+                    || spots
+                        .iter()
+                        .any(|s| !s.class.is_empty() && s.class == c.class)
+            })
         })
     };
     while !came(ctl) && started.elapsed() < waits.window {
@@ -251,6 +260,19 @@ mod tests {
         }];
         settle(&ctl, "boxcar", &|| vec![10], &spots, NOW);
         assert!(!moved.into_inner());
+    }
+
+    #[test]
+    fn a_window_without_a_class_gets_no_rule() {
+        let ctl = |_: &[&str]| -> Option<String> { panic!("no rule to set") };
+        hold(
+            &ctl,
+            "vortexmc",
+            &[Spot {
+                class: String::new(),
+                workspace: "2".into(),
+            }],
+        );
     }
 
     #[test]
