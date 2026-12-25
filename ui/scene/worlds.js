@@ -2,19 +2,24 @@
    Each world has:
      g      the group to place, r its radius
      spin(t, dt, e)  one frame; e is 0 at rest and 1 at the height of its trick
-     poke() its pieces fly apart and gather again
+     poke() its pieces fly apart and gather again (an update landing)
+     morph(k, time, dt)  k from 0 (the planet) to 1 (what the app does, see shapes.js); next() picks the next one
      look   { sat, bri, flash } uniforms: a world that is not installed is asleep, so paler and darker
    No 2D canvas is used for them (see tests/canvas.test.mjs); the pieces are plain vertex data. */
 import { MOVE, RADIUS, TURN, eul, gen } from './planets.js';
+import { MORPH, SHAPES, sample } from './shapes.js';
 
 const LOOK = `float grey=dot(gl_FragColor.rgb,vec3(.3,.59,.11));gl_FragColor.rgb=mix(vec3(grey),gl_FragColor.rgb,uSat)*uBri+vec3(1.,.86,.55)*uFlash*gl_FragColor.a;`;
-const VERTEX = `attribute vec4 aP,aM,aK;uniform float uSize,uBurst;varying vec2 q;varying vec3 col;varying float sh,hi;
+const VERTEX = `attribute vec4 aP,aM,aK,aQ,aN,aC;uniform float uSize,uBurst,uMorph,uTime;varying vec2 q;varying vec3 col;varying float sh,hi;
 ${MOVE}
+${MORPH}
 void main(){vec3 n;int g;vec3 p=obj(aP,aM,n,g);float r=fract(sin(float(gl_InstanceID)*12.9898+1.)*43758.5453);
 p+=normalize(vec3(fract(r*91.),fract(r*37.),fract(r*53.))-.5+1e-3)*uBurst*(.3+r*1.4)*uSize;
-vec4 mv=modelViewMatrix*vec4(p,1.);mv.xy+=position.xy*aK.a*.08*uSize*(.85+r*.35)*length(modelMatrix[0].xyz);
+vec3 paint=aK.rgb;float big=aK.a;
+become(p,n,paint,big,aQ,aN,aC,G[g],uSize,uMorph,uTime,r);
+vec4 mv=modelViewMatrix*vec4(p,1.);mv.xy+=position.xy*big*.08*uSize*(.85+r*.35)*length(modelMatrix[0].xyz);
 vec3 v=normalize(mat3(viewMatrix)*mat3(modelMatrix)*n);sh=.6+.56*clamp(dot(v,normalize(vec3(-.5,.8,.75))),0.,1.);hi=pow(clamp(dot(v,normalize(vec3(-.3,.55,1.))),0.,1.),22.)*.3;
-q=position.xy;col=aK.rgb;gl_Position=projectionMatrix*mv;}`;
+q=position.xy;col=paint;gl_Position=projectionMatrix*mv;}`;
 const FRAGMENT = `uniform float uSat,uBri,uFlash;varying vec2 q;varying vec3 col;varying float sh,hi;
 void main(){if(dot(q,q)>1.)discard;gl_FragColor=vec4(col*sh+hi,1.);${LOOK}}`;
 
@@ -32,9 +37,11 @@ export function createWorlds(T, count = 9000) {
     geo.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)); geo.setIndex([0, 1, 2, 2, 1, 3]);
     geo.setAttribute('aP', new T.InstancedBufferAttribute(data.P, 4)); geo.setAttribute('aM', new T.InstancedBufferAttribute(data.M, 4)); geo.setAttribute('aK', new T.InstancedBufferAttribute(data.K, 4, true));
     geo.instanceCount = data.P.length / 4;
+    for (const [name, A, bytes] of [['aQ', Float32Array], ['aN', Float32Array], ['aC', Uint8Array, true]])
+      geo.setAttribute(name, new T.InstancedBufferAttribute(new A(data.P.length), 4, bytes));
     const all = make => Array.from({ length: 17 }, make);
     const uniforms = { st: { value: all(() => new T.Vector4(0, 0, 1, 0)) }, B: { value: all(() => new T.Matrix3()) }, G: { value: all(() => new T.Matrix3()) },
-      uSize: { value: size }, uBurst: { value: 0 }, uSat: u.sat, uBri: u.bri, uFlash: u.flash };
+      uSize: { value: size }, uBurst: { value: 0 }, uMorph: { value: 0 }, uTime: { value: 0 }, uSat: u.sat, uBri: u.bri, uFlash: u.flash };
     const mesh = new T.Mesh(geo, new T.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
     mesh.frustumCulled = false;
     return { mesh, uniforms };
@@ -58,11 +65,24 @@ export function createWorlds(T, count = 9000) {
     g.add(glow(tint, R * 3.4, .2));
     const { mesh, uniforms } = pieces(gen(kind, 100, Math.round(count / 100), 0), R, u);
     g.add(mesh);
+    const models = SHAPES[kind] ?? [], made = [];
+    let shown = -1;
     let clock = R * 7.3, burst = 1, push = 0;
     return {
       g, r: R * .95,
       // the pieces are pushed apart over a few frames: set all at once, they would jump
       poke() { push = .75; },
+      shapes: models.length,
+      next() {
+        if (!models.length) return;
+        shown = (shown + 1) % models.length;
+        const data = made[shown] ??= sample(models[shown], mesh.geometry.instanceCount, R);
+        for (const [name, from] of [['aQ', data.Q], ['aN', data.N], ['aC', data.C]]) {
+          const to = mesh.geometry.getAttribute(name);
+          to.array.set(from); to.needsUpdate = true;
+        }
+      },
+      morph(k, time) { uniforms.uMorph.value = models.length ? k : 0; uniforms.uTime.value = time; },
       spin(t, dt, e) {
         clock += dt * (1.15 + e * 1.5); if (burst < push) { burst = Math.min(push, burst + dt * 6); if (burst >= push) push = 0; }
         else { push = 0; burst = Math.max(0, burst - dt * 1.7); }

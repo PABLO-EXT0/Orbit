@@ -133,15 +133,16 @@ function createHome(root, hooks) {
   }
   function ball(color) {
     const look = { sat: { value: 1 }, bri: { value: 1 }, flash: { value: 0 } }, m = plain(color), base = m.color.clone(), mesh = new T.Mesh(new T.SphereGeometry(2.3, 32, 24), m), g = new T.Group(); g.add(mesh);
-    return { g, r: 2.3, look, poke() { }, spin() { m.color.copy(base).multiplyScalar(look.bri.value + look.flash.value); } };
+    return { g, r: 2.3, look, shapes: 0, next() { }, morph() { }, poke() { }, spin() { m.color.copy(base).multiplyScalar(look.bri.value + look.flash.value); } };
   }
   function mountWorld(app) {
     const el = h('button', { class: 'w', 'data-do': 'app', 'data-id': app.id }, h('i', { class: 'hit' }),
       h('svg', { viewBox: '0 0 36 36', 'aria-hidden': 'true' }, h('circle', { cx: 18, cy: 18, r: 17 }), h('circle', { class: 'go', 'data-p': app.id, cx: 18, cy: 18, r: 17, pathLength: 100 })),
       h('span', { class: 'tag' }, h('b', null, app.name), h('span')));
     root.append(el); const o = Object.hasOwn(worlds, app.id) ? worlds[app.id] : ball(cleanColor(app.color)), g = new T.Group(); g.add(o.g); scene.add(g);
-    el.onpointerenter = e => { if (e.pointerType === 'mouse') { st.hover = app.id; kick(app.id, .7); } }; el.onpointerleave = () => { if (st.hover === app.id) st.hover = null; };
-    const w = { app, el, o, g, pos: V(), off: V(), vel: V(), sq: 0, sv: 0, t: Math.random() * 20, tt: 9, power: 1, out: null, foc: 0, show: 1, spin: 0, was: app.status, roll: 0 };
+    // under the pointer a planet turns into what its app does (in step): no jolt, its pieces fly there and back
+    el.onpointerenter = e => { if (e.pointerType === 'mouse') st.hover = app.id; }; el.onpointerleave = () => { if (st.hover === app.id) st.hover = null; };
+    const w = { app, el, o, g, pos: V(), off: V(), vel: V(), sq: 0, sv: 0, t: Math.random() * 20, tt: 9, power: 1, out: null, foc: 0, show: 1, spin: 0, was: app.status, roll: 0, morph: 0, shown: 0, peek: 0 };
     for (const part of el.querySelector('.tag').children) sizes.observe(part, { box: 'border-box' });
     W.set(app.id, w); crates.get(app.id) ?? crate(app.id, cleanColor(app.color)); return w;
   }
@@ -180,6 +181,7 @@ function createHome(root, hooks) {
       h('button', { class: 'core', 'data-do': 'check', tabindex: -1, 'aria-hidden': 'true' }));
     watch = new ResizeObserver(() => { if (s.el.classList.contains('live')) measure(); }); watch.observe(s.el);
     root.addEventListener('pointerdown', down);
+    root.addEventListener('contextmenu', e => e.preventDefault()); // a held finger plays the planet, no menu
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
     canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); hooks.lost(); });
     canvas.addEventListener('webglcontextrestored', () => hooks.restored());
@@ -193,22 +195,32 @@ function createHome(root, hooks) {
   }
 
   /* ---------- fingers and mouse */
-  let grip = null;
+  let grip = null, holding = 0, held = false;
+  const HOLD = 320; // ms a finger rests on a planet before it starts to play
   const point = e => { const b = s.el.getBoundingClientRect(), z = b.width / s.el.clientWidth || 1; return V((e.clientX - b.left) / z - L.w / 2, L.h / 2 - (e.clientY - b.top) / z); };
   function down(e) {
+    clearTimeout(holding); st.held = null; held = false;
+    const touched = e.pointerType !== 'mouse' && W.get(e.target.closest('.w')?.dataset.id);
+    // on an app's page a tap on its planet plays it for a few seconds
+    if (touched && s.app === touched.app.id) touched.peek = st.clock + 4;
+    else if (touched && !s.app) holding = setTimeout(() => { if (grip && !grip.moved) { st.held = touched.app.id; held = true; } }, HOLD);
     if (e.button || s.app || s.tab !== 'home') return; const p = point(e), w = e.target.closest('.w'), kind = e.target.closest('.core') ? 'sun' : w ? 'world' : e.target.closest('.moon') ? 'moon' : 'space';
     s.dragged = false; grip = { kind, id: w?.dataset.id, from: p, p, moved: false, a: ringAngle(p), own: !!mode?.down?.(kind, p, w?.dataset.id) };
   }
   function move(e) {
-    if (!grip) return; const p = point(e); if (!grip.moved && p.distanceTo(grip.from) > 7) { grip.moved = s.dragged = true; grip.a = ringAngle(p); }
+    if (!grip) return; const p = point(e); if (!grip.moved && p.distanceTo(grip.from) > 7) { grip.moved = s.dragged = true; grip.a = ringAngle(p); clearTimeout(holding); st.held = null; }
     if (!grip.moved) return; grip.p = p;
     if (grip.own) return mode.move(p);
     const a = ringAngle(p), d = Math.atan2(Math.sin(a - grip.a), Math.cos(a - grip.a)); grip.a = a; st.turn += d; st.tv = clamp(lerp(st.tv, d * 60, .35), -7, 7);
   }
   function up(e) {
+    clearTimeout(holding); st.held = null;
     if (!grip) return; const g = grip; grip = null;
     if (g.own) mode.up(g.moved); else if (!g.moved && g.kind === 'space' && e.type === 'pointerup') mode?.tap?.(g.from);
-    if (g.moved) setTimeout(() => { s.dragged = false; }, 0); // the click that ends a drag is not a press
+    // the click that ends a drag or a long hold is not a press
+    if (held) s.dragged = true;
+    if (g.moved || held) setTimeout(() => { s.dragged = false; }, 0);
+    held = false;
   }
 
   /* ---------- every frame */
@@ -243,7 +255,12 @@ function createHome(root, hooks) {
       for (let q = 0; q < 2; q++) { const d = dt / 2; if (!w.held) { w.vel.addScaledVector(w.off, -70 * d).multiplyScalar(Math.exp(-4.2 * d)); w.off.addScaledVector(w.vel, d); } w.sv += (-190 * w.sq - 8 * w.sv) * d; w.sq = clamp(w.sq + w.sv * d, -.45, .45); }
       onRing(an, (.93 + .14 * w.out) * st.squeeze, w.home ??= V()); w.pos.copy(w.home).add(w.off); w.pos.y += Math.sin(t * 1.1 + i * 1.7) * L.R * .05;
       if (w.foc > .001) w.pos.lerp(L.focus, smooth(clamp(w.foc))); w.r = lerp(L.R * (.8 + near * .24 - w.out * .06), L.focusR, smooth(clamp(w.foc)));
-      const k = w.r / w.o.r * Math.max(.001, w.show); w.g.position.copy(w.pos); w.g.scale.set(k * (1 - w.sq * .5), k * (1 + w.sq), k * (1 - w.sq * .5)); w.g.visible = w.show > .01;
+      // what it has turned into: a new one each time, chosen while it is still a planet
+      const playing = st.hover === a.id || st.held === a.id || w.peek > st.clock;
+      if (playing && !w.morph) { w.o.next(); w.shown = st.clock; }
+      w.morph = clamp(w.morph + (playing ? dt / .75 : -dt / .6));
+      w.o.morph(w.morph, st.clock - w.shown);
+      const k = w.r / w.o.r * (1 + smooth(w.morph) * .16 * (1 - w.foc)) * Math.max(.001, w.show); w.g.position.copy(w.pos); w.g.scale.set(k * (1 - w.sq * .5), k * (1 + w.sq), k * (1 - w.sq * .5)); w.g.visible = w.show > .01;
       w.g.rotation.set(clamp(-w.vel.y / 1400, -.5, .5), clamp(w.vel.x / 900, -.7, .7), clamp(-w.vel.x / 1500, -.4, .4));
       // how awake it is
       w.tt += dt; const e = w.tt < .15 ? w.tt / .15 : w.tt < 2.6 ? Math.exp(-(w.tt - .15) * 1.9) : 0; w.energy = lerp(w.energy ?? 0, w === turn ? 1 : 0, 1 - Math.exp(-dt * (w === turn ? 5 : 2.6)));
@@ -256,7 +273,8 @@ function createHome(root, hooks) {
       // a phone is narrow: the refresh may not fling a planet over its edge
       if (!L.pc && w.foc < .05) { const lim = Math.max(0, L.w / 2 - w.r - 1); x = clamp(x, -lim, lim); w.g.position.x = w.pos.x = x / z; }
       w.x = L.w / 2 + x; w.y = L.h / 2 - y; w.el.style.transform = `translate(${(L.w / 2 + x).toFixed(1)}px,${(L.h / 2 - y).toFixed(1)}px)`;
-      w.el.style.setProperty('--R', w.r.toFixed(1) + 'px'); w.el.style.setProperty('--o', (st.labels * (1 - w.foc)).toFixed(2)); w.el.style.zIndex = w.foc > .05 ? 50 : Math.round(near * 20) + 1;
+      // a model reaches further down than the ball it came from, so the name makes room
+      w.el.style.setProperty('--R', (w.r * (1 + smooth(w.morph) * .36 * (1 - w.foc))).toFixed(1) + 'px'); w.el.style.setProperty('--o', (st.labels * (1 - w.foc)).toFixed(2)); w.el.style.zIndex = w.foc > .05 ? 50 : playing ? 30 : Math.round(near * 20) + 1;
     });
     labels(dt);
     // your device
