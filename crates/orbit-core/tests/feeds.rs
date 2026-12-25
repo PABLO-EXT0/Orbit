@@ -49,6 +49,7 @@ impl Source for Samples {
             "Boxcar" => "boxcar",
             "Sleeve" => "sleeve",
             "Underpass" => "underpass",
+            "Sweep" => "sweep",
             other => other,
         };
         if self.unreleased {
@@ -111,6 +112,7 @@ async fn every_app_reads_on_every_platform() {
             "lastgig 0.1.0",
             "ledger 2.0.112",
             "sleeve 0.5.0",
+            "sweep 0.1.0",
             "underpass 0.4.0",
             "vidsize 0.1.10",
             "vortexmc 1.3.4"
@@ -265,7 +267,7 @@ async fn history_is_filtered_sorted_and_cached() {
 
 #[tokio::test]
 async fn feed_branches_and_signed_names() {
-    for id in ["lastgig", "boxcar", "sleeve", "underpass"] {
+    for id in ["lastgig", "boxcar", "sleeve", "underpass", "sweep"] {
         let app = app(id);
         for platform in app.platforms.keys().copied() {
             let r = feeds::read(&Samples::default(), &app, platform, None)

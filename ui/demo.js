@@ -31,6 +31,8 @@ const DEMO_APPS = [
     ['0.5.0', '2026-12-24', ['Sleeve now updates from its own feed.', 'Video: cut, crop, add music or text, save a frame and compress.']]]],
   ['underpass', 'Underpass', '#6edca0', [92, 21.6], [
     ['0.4.0', '2026-12-25', ['Lastgig can pause chosen apps while the VPN stays on.']]]],
+  ['sweep', 'Sweep', '#ff7a59', [84, 12.5], [
+    ['0.1.0', '2026-12-25', ['First version: see what fills your storage, and clear it with a 30-day bin.']]]],
 ];
 /* Two apps that could arrive with a newer catalog: Orbit has no artwork for them. */
 const DEMO_EXTRA = [

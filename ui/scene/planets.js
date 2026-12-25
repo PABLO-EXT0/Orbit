@@ -983,6 +983,76 @@ const make = {
     });
     return { r: 2.75, p: P };
   },
+  // Sweep's city: a round island where your files stand as towers, a park for the free space, and a crane whose
+  // wrecking ball swings (MOVE's 21) at the tallest one while little cars go round the shore (MOVE's 22).
+  sweep() {
+    const Y = -0.7,
+      cream = hex('#fff0c8'),
+      earth = hex('#3a2230'),
+      steel = hex('#e0b13a'),
+      grey = hex('#9aa0ad'),
+      disk = (r, y, col, o = {}) => ({
+        A: PI * r * r,
+        ...o,
+        f: (u, v) => {
+          const q = Math.sqrt(v) * r,
+            a = u * TAU,
+            p = [C(a) * q, y, S(a) * q];
+          return [p, [0, o.down ? -1 : 1, 0], pc(col, p)];
+        },
+      }),
+      // a tower with rows of lit windows on its sides
+      tower = (w, h, x, z, col) =>
+        box(w, h, w, p => {
+          if (Math.abs(p[1]) > h / 2 - 0.001) return ml(hex(col), 0.8);
+          const along = Math.abs(Math.abs(p[0]) - w / 2) < 0.001 ? p[2] : p[0];
+          return Math.abs(along) < w * 0.4 && fr((along / w) * 3 + 0.5) > 0.42 && fr(p[1] / 0.27) > 0.48 ? cream : hex(col);
+        }, x, Y + h / 2, z, { d: 1.6 }),
+      pine = (x, z, h, col) => ({
+        A: PI * h * 0.27 * h,
+        d: 2,
+        f: (u, v) => {
+          const a = u * TAU,
+            k = Math.sqrt(v),
+            r = h * 0.34 * k;
+          return [[x + C(a) * r, Y + 0.1 + h * (1 - k), z + S(a) * r], nm([C(a), 0.45, S(a)]), ml(hex(col), 1.12 - 0.3 * k)];
+        },
+      });
+    const P = [
+      disk(2.15, Y, p => hex(Math.hypot(p[0], p[2]) > 1.84 ? '#4b2c3c' : p[0] > 0.3 ? '#2f6b46' : '#2a1722')),
+      { A: TAU * 2.15 * 0.5, f: (u, v) => [[C(u * TAU) * 2.15, Y - 0.5 * v, S(u * TAU) * 2.15], [C(u * TAU), 0, S(u * TAU)], v < 0.22 ? hex('#6a4457') : earth] },
+      disk(2.15, Y - 0.5, earth, { down: true, d: 0.35 }),
+      tower(0.74, 1.95, -1.05, -0.35, '#ff7a59'),
+      tower(0.66, 1.35, -0.3, -1.15, '#45b8a6'),
+      tower(0.66, 0.95, -0.95, 0.75, '#7391f2'),
+      tower(0.46, 0.45, -0.1, 0.15, '#8a5a72'),
+      tower(0.42, 0.3, -0.25, 1.35, '#8a5a72'),
+      ...[[0.85, 0.85, 0.75], [1.4, 0.3, 0.62], [0.7, 0.25, 0.5], [0.55, 1.4, 0.55], [1.15, 1.2, 0.45], [1.45, -0.85, 0.66], [0.75, -1.3, 0.5]]
+        .map(([x, z, h], i) => pine(x, z, h, i % 2 ? '#3f8a57' : '#57a86c')),
+      // the crane: its mast in the park, its arm over the city
+      box(0.14, 2.65, 0.14, steel, 1.2, Y + 1.32, -0.35, { d: 2 }),
+      box(1.9, 0.13, 0.13, steel, 0.55, 1.98, -0.35, { d: 2 }),
+      box(0.34, 0.26, 0.3, hex('#8f4a37'), 1.45, 1.82, -0.35, { d: 1.5 }),
+      box(0.42, 0.14, 0.42, earth, 1.2, Y + 0.07, -0.35),
+      // measured from where the cable hangs
+      box(0.05, 1.3, 0.05, hex('#cbaab3'), 0, -0.65, 0, { k: 21, d: 4 }),
+      ball([0, -1.52, 0], 0.32, d => (d[0] < -0.35 && d[1] > 0.45 && d[2] > 0.1 ? hex('#d9dce6') : grey), { k: 21, d: 1.8 }),
+    ];
+    ['#ff7a59', '#f2c14e', '#fdeee4', '#45b8a6', '#f2c14e'].forEach((c, i, all) => {
+      for (const q of [box(0.19, 0.12, 0.34, hex(c), 0, 0.08, 0), box(0.16, 0.09, 0.16, earth, 0, 0.18, -0.03)])
+        P.push({
+          A: q.A,
+          d: 2.2,
+          k: 22,
+          f: (u, v, k) => {
+            const [p, n, col] = q.f(u, v, k),
+              a = (i / all.length) * TAU;
+            return [p, n, col, i / all.length, [C(a) * 1.99 + p[0], Y + p[1], S(a) * 1.99 + p[2]]];
+          },
+        });
+    });
+    return { r: 2.75, p: P };
+  },
   plain() {
     const g = (w, h) => box(w, h, 0.62, p => ml([176, 184, 198], Math.abs(p[2]) > 0.3 ? 1.12 : 0.86), 0, 0, 0);
     return { r: 2.5, p: [g(2.7, 0.78), { ...g(0.78, 2.7) }, torus(2.2, 0.05, [190, 197, 210], { k: 24, a: 0.3, d: 1.5 })] };
@@ -991,7 +1061,7 @@ const make = {
 const cache = {};
 // How far each planet reaches from its middle, so that all of them can be drawn at the same size.
 
-export const RADIUS = { orbit: 4.35, vortexmc: 3, ledger: 2.75, cueform: 2.7, grabbit: 2.65, vidsize: 2.75, lastgig: 2.85, boxcar: 2.62, sleeve: 2.75, underpass: 2.75, plain: 2.5 };
+export const RADIUS = { orbit: 4.35, vortexmc: 3, ledger: 2.75, cueform: 2.7, grabbit: 2.65, vidsize: 2.75, lastgig: 2.85, boxcar: 2.62, sleeve: 2.75, underpass: 2.75, sweep: 2.75, plain: 2.5 };
 
 // cols by rows pieces for one planet, in reading order, so that shapes flow into each other.
 export function gen(kind, cols, rows, slot) {
@@ -1067,6 +1137,8 @@ vec3 obj(vec4 q,vec4 m,out vec3 n,out int g){int w=int(q.w+.5);g=w/32;int k=w-g*
  float f=-(h-2.)*.17*e;mat2 F=mat2(cos(f),sin(f),-sin(f),cos(f));p.xy=F*(p.xy-vec2(0.,-2.6))+vec2(0.,-2.6);}
  else if(k==19){float s=fract(a+t*.04),h=smoothstep(0.,.2,s),r=2.15-.65*h,A=s*13.82301;float c=cos(-A),d=sin(-A);p*=smoothstep(0.,.04,s)*smoothstep(1.,.96,s);p=vec3(p.x*c+p.z*d,p.y,p.z*c-p.x*d);n=ry(n,-A);p+=vec3(cos(A)*r,1.2-2.8*max(0.,s-.08)/.92+e*.12*abs(sin(t*5.+a*20.)),sin(A)*r);}
  else if(k==20){float A=t*.45;p+=vec3(cos(A)*a,.75+sin(A*2.)*.3,sin(A)*a);b=false;}
+ else if(k==21){float A=sin(t*1.8)*(.4+e*.16),c=cos(A),d=sin(A);mat2 R=mat2(c,d,-d,c);p.xy=R*p.xy+vec2(0.,1.95);p.z-=.35;n.xy=R*n.xy;}
+ else if(k==22){float A=6.28319*(a+t*(.022+e*.04));p=ry(p,-A);n=ry(n,-A);p+=vec3(cos(A)*1.99,-.7,sin(A)*1.99);}
  else if(k>=24){p=TL[k-24]*ry(p,t*a);n=TL[k-24]*ry(n,t*a);b=false;}
  if(b){p=B[g]*p;n=B[g]*n;}n=G[g]*n;return G[g]*p*s.z;}`;
 
@@ -1081,6 +1153,7 @@ export const TURN = {
   boxcar: t => [0.55, Math.sin(t * 0.23) * 0.5, -0.24],
   sleeve: t => [-0.08, Math.sin(t * 0.3) * 0.22 - 0.06, 0],
   underpass: t => [0.5, Math.sin(t * 0.25) * 0.55 - 0.15, 0],
+  sweep: t => [0.5, Math.sin(t * 0.27) * 0.5 - 0.3, 0],
   plain: t => [0, Math.sin(t * 0.6) * 0.6, 0],
 };
 // All planets at once, sharing the pieces: `counts` says how many planets each row holds.
