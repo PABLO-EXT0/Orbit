@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::appimagelauncher as launcher;
+use super::hyprland::{self, Spot};
 use super::Installed;
 
 type Result<T> = std::result::Result<T, String>;
@@ -55,6 +56,78 @@ pub fn running(app: &CatalogApp) -> bool {
 
 pub fn close(app: &CatalogApp) -> Result<()> {
     Linux::from_env()?.close(app, CLOSE_WAIT)
+}
+
+/// The app's open windows. `None` when the desktop does not say.
+pub fn windows(app: &CatalogApp) -> Option<Vec<Spot>> {
+    hyprctl_is_there()?;
+    let pids = Linux::from_env().ok()?.processes(app);
+    hyprland::spots(&hyprctl, &pids, &app.id)
+}
+
+/// Starts the app with its windows on the workspaces they were on.
+pub fn open_on(app: &CatalogApp, spots: &[Spot]) -> Result<()> {
+    let linux = Linux::from_env()?;
+    hyprland::hold(&hyprctl, &app.id, spots);
+    let opened = linux.open(app);
+    // After a failure too, so the rules do not stay, but then without waiting.
+    let waits = if opened.is_ok() {
+        hyprland::WAITS
+    } else {
+        hyprland::Waits {
+            window: Duration::ZERO,
+            settle: Duration::ZERO,
+        }
+    };
+    let pids = || linux.processes(app);
+    hyprland::settle(&hyprctl, &app.id, &pids, spots, waits);
+    opened
+}
+
+/// Before Orbit restarts itself: its window is to come back where it is now.
+/// `note` carries that to the new Orbit.
+pub fn keep_own_place(note: &Path) {
+    let own = [std::process::id() as i32];
+    let found = hyprctl_is_there().and_then(|()| hyprland::spots(&hyprctl, &own, "orbit"));
+    let Some(spots) = found.filter(|s| !s.is_empty()) else {
+        return;
+    };
+    let written = serde_json::to_vec(&spots)
+        .map_err(io::Error::from)
+        .and_then(|bytes| fs::write(note, bytes));
+    // Without the note nothing would switch the rule off again.
+    if written.is_ok() {
+        hyprland::hold(&hyprctl, "orbit", &spots);
+    }
+}
+
+/// In the new Orbit: waits for its window, then lets the rule go.
+pub fn take_own_place(note: &Path) {
+    let Ok(bytes) = fs::read(note) else { return };
+    let _ = fs::remove_file(note);
+    let Ok(spots) = serde_json::from_slice::<Vec<Spot>>(&bytes) else {
+        return;
+    };
+    thread::spawn(move || {
+        let own = || vec![std::process::id() as i32];
+        hyprland::settle(&hyprctl, "orbit", &own, &spots, hyprland::WAITS);
+    });
+}
+
+fn hyprctl_is_there() -> Option<()> {
+    std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").map(drop)
+}
+
+fn hyprctl(args: &[&str]) -> Option<String> {
+    let mut command = Command::new("hyprctl");
+    command.args(args);
+    let (status, text) = run(&mut command, Duration::from_secs(5)).ok()?;
+    status.success().then_some(text)
+}
+
+/// Starts the app again without a window. `false` for an app that cannot do that.
+pub fn open_hidden(app: &CatalogApp) -> Result<bool> {
+    Linux::from_env()?.open_hidden(app)
 }
 
 pub fn rollback(app: &CatalogApp) -> Result<()> {
@@ -234,11 +307,22 @@ fn desktop_exec(program: &Path) -> Result<String> {
     Ok(quoted)
 }
 
+/// What a desktop hands to a program it starts, meant for that start only.
+pub const LAUNCH_TOKENS: [&str; 3] = [
+    "HL_INITIAL_WORKSPACE_TOKEN",
+    "XDG_ACTIVATION_TOKEN",
+    "DESKTOP_STARTUP_ID",
+];
+
 /// The environment for another program. When Orbit runs as an AppImage its own
 /// variables must not leak: with `APPIMAGE` an app's updater would replace Orbit.
 fn clean(command: &mut Command) {
     let appdir = std::env::var("APPDIR").ok().filter(|d| !d.is_empty());
     for key in ["APPIMAGE", "APPDIR", "OWD", "ARGV0", "LD_LIBRARY_PATH"] {
+        command.env_remove(key);
+    }
+    // These would put a started app on Orbit's workspace, or give it the focus.
+    for key in LAUNCH_TOKENS {
         command.env_remove(key);
     }
     let Some(appdir) = appdir else { return };
@@ -292,7 +376,7 @@ fn run(command: &mut Command, limit: Duration) -> io::Result<(ExitStatus, String
     };
     let mut text = Vec::new();
     output.rewind()?;
-    output.take(1 << 16).read_to_end(&mut text)?;
+    output.take(1 << 20).read_to_end(&mut text)?;
     Ok((status, String::from_utf8_lossy(&text).trim().to_string()))
 }
 
@@ -1069,6 +1153,18 @@ impl Linux {
     }
 
     fn open(&self, app: &CatalogApp) -> Result<()> {
+        self.start(app, &[])
+    }
+
+    fn open_hidden(&self, app: &CatalogApp) -> Result<bool> {
+        // Only Grabbit has a way to start in its tray.
+        if !matches!(kind(app)?, Kind::Grabbit) || !self.grabbit_program().is_file() {
+            return Ok(false);
+        }
+        self.start(app, &["--background"]).map(|()| true)
+    }
+
+    fn start(&self, app: &CatalogApp, args: &[&str]) -> Result<()> {
         let kind = kind(app)?;
         let ours = match kind {
             Kind::AppImage => self.appimage(app).file,
@@ -1090,7 +1186,7 @@ impl Linux {
                 None => return Err(format!("{} is not installed. Install it first.", name(app))),
             }
         };
-        command.current_dir(&self.home);
+        command.args(args).current_dir(&self.home);
         launch(&mut command).map_err(|why| {
             if app.id == "vortexmc" {
                 let os = fs::read_to_string(self.root.join("etc/os-release")).unwrap_or_default();

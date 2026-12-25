@@ -54,6 +54,7 @@ function demoSnapshot(scenario, device, now = Date.now()) {
     return {
       id, name, color, status, installed, newest: rel[0]?.[0] ?? null, size: sizes[d] != null ? Math.round(sizes[d] * 1e6) : null,
       note: null,
+      after: null,
       close_note: id === 'underpass' && device === 'pc' ? 'Your VPN disconnects while Underpass updates. Press Connect again afterwards, unless it connects by itself when it opens.' : null,
       remove_note: id !== 'lastgig' || !made ? null : device === 'pc' ? 'Its helper service stays installed. To remove it too, first use Setup, Remove helper inside Lastgig.' : null,
       releases: rel.map(([version, date, notes]) => ({ version, date, notes })),

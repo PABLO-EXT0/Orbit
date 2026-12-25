@@ -26,6 +26,7 @@ pub fn run() {
         .setup(|app| {
             let hub = Hub::new(app.handle().clone())?;
             app.manage(hub.clone());
+            hub.take_place();
             schedule::start(hub);
             #[cfg(target_os = "linux")]
             if let Some(window) = app.get_webview_window("main") {

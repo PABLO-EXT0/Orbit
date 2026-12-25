@@ -109,6 +109,7 @@ mod system {
         hub.progress(SELF, Step::Reopen, 0, 0);
         // Long enough to be read before the window closes.
         tokio::time::sleep(Duration::from_millis(1200)).await;
+        hub.keep_place().await;
         hub.handle.restart()
     }
 }

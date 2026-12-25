@@ -24,6 +24,8 @@ use crate::{platform, self_update};
 const BIG: u64 = 100_000_000;
 /// The name Orbit's own update goes by, among the jobs and in `progress` events.
 pub const SELF: &str = "orbit";
+/// Where Orbit writes down the place of its window before it restarts.
+const PLACE_NOTE: &str = "window-place.json";
 /// At most ten progress events a second.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
 /// A connection that drops is tried again this often, continuing where it was.
@@ -62,6 +64,8 @@ struct Data {
     /// Apps being worked on. The sender is there as long as the job can be cancelled.
     jobs: BTreeMap<String, Option<oneshot::Sender<()>>>,
     errors: BTreeMap<String, String>,
+    /// What an update left for the person to do, until the app is opened or changed.
+    after: BTreeMap<String, String>,
     online: bool,
     /// Apps in the list that have not had a first release.
     unreleased: BTreeSet<String>,
@@ -194,6 +198,7 @@ impl Hub {
                 found: BTreeMap::new(),
                 jobs: BTreeMap::new(),
                 errors: BTreeMap::new(),
+                after: BTreeMap::new(),
                 online: true,
                 unreleased: BTreeSet::new(),
                 failed_at: None,
@@ -207,6 +212,17 @@ impl Hub {
             handle,
             dir,
         }))
+    }
+
+    /// Before Orbit restarts itself.
+    pub async fn keep_place(&self) {
+        let note = self.dir.join(PLACE_NOTE);
+        let _ = tokio::task::spawn_blocking(move || platform::keep_own_place(&note)).await;
+    }
+
+    /// After a start: back to where the window was before a restart.
+    pub fn take_place(&self) {
+        platform::take_own_place(&self.dir.join(PLACE_NOTE));
     }
 
     fn data(&self) -> MutexGuard<'_, Data> {
@@ -233,6 +249,7 @@ impl Hub {
         if data.unreleased.contains(&app.id) && view.newest.is_none() {
             view.note = Some("Not released yet.".into());
         }
+        view.after = data.after.get(&app.id).cloned();
         view
     }
 
@@ -623,6 +640,7 @@ impl Hub {
             let (cancel, cancelled) = oneshot::channel();
             data.jobs.insert(id.into(), Some(cancel));
             data.errors.remove(id);
+            data.after.remove(id);
             cancelled
         };
         self.emit();
@@ -670,10 +688,17 @@ impl Hub {
     }
 
     async fn is_open(&self, app: &CatalogApp) -> bool {
+        self.on_app(app, platform::running).await.unwrap_or(false)
+    }
+
+    /// Runs a call that blocks. `None` if it stopped unexpectedly.
+    async fn on_app<T: Send + 'static>(
+        &self,
+        app: &CatalogApp,
+        call: fn(&CatalogApp) -> T,
+    ) -> Option<T> {
         let app = app.clone();
-        tokio::task::spawn_blocking(move || platform::running(&app))
-            .await
-            .unwrap_or(false)
+        tokio::task::spawn_blocking(move || call(&app)).await.ok()
     }
 
     /// Registers Orbit's own update, so nothing else is installed meanwhile.
@@ -780,6 +805,14 @@ impl Hub {
     ) -> Result<bool, String> {
         // Looked at again: it may have been started during the download.
         let was_open = self.is_open(app).await;
+        // Where its windows are, on a desktop that says. None at all means it
+        // was closed to the tray.
+        let windows = if was_open {
+            self.on_app(app, platform::windows).await.flatten()
+        } else {
+            None
+        };
+        let in_tray = windows.as_ref().is_some_and(Vec::is_empty);
         if was_open {
             match open {
                 IfOpen::Wait => return Ok(false),
@@ -806,9 +839,35 @@ impl Hub {
         self.progress(&app.id, step, 0, 0);
         let result = self.place(app, file, release).await;
         // Also after a failure: the old version is still there, and was open.
-        if was_open {
+        if in_tray {
+            // It must not come back as a window that was not there before.
+            match self.on_app(app, platform::open_hidden).await {
+                Some(Ok(true)) => {}
+                other => {
+                    if let Some(Err(error)) = other {
+                        eprintln!("{error}");
+                    }
+                    self.data().after.insert(
+                        app.id.clone(),
+                        format!(
+                            "{} was running in the tray. It was closed for the update and was not started again.",
+                            app.name
+                        ),
+                    );
+                }
+            }
+        } else if was_open {
             self.progress(&app.id, Step::Reopen, 0, 0);
-            if let Err(error) = self.open(&app.id).await {
+            let opened = match windows {
+                Some(spots) => {
+                    let app = app.clone();
+                    tokio::task::spawn_blocking(move || platform::open_on(&app, &spots))
+                        .await
+                        .unwrap_or_else(|_| Err("The app could not be opened. Try again.".into()))
+                }
+                None => self.open(&app.id).await,
+            };
+            if let Err(error) = opened {
                 eprintln!("{error}");
             }
         }
@@ -1060,6 +1119,9 @@ impl Hub {
 
     pub async fn open(&self, id: &str) -> Result<(), String> {
         let (app, _) = self.app(id)?;
+        if self.data().after.remove(id).is_some() {
+            self.emit();
+        }
         let handle = self.handle.clone();
         tokio::task::spawn_blocking(move || platform::open(&handle, &app))
             .await
