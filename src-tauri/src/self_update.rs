@@ -120,7 +120,7 @@ mod system {
     use orbit_core::types::FeedRelease;
 
     use super::*;
-    use crate::jobs::{own_key, say};
+    use crate::jobs::{own_key, say, STOPPED};
     use crate::platform::android;
 
     /// Orbit described like any app in the catalog.
@@ -176,17 +176,20 @@ mod system {
         let (app, release) = newer(hub)
             .await?
             .ok_or("There is no newer Orbit to install.")?;
-        hub.wifi_only().await?;
         let Feed::Tauri { minisign, .. } = &app.feed else {
             return Err("Orbit's own feed is wrong.".into());
         };
-        let file = hub
-            .download(&app, &release, Some(minisign))
-            .await
-            .map_err(say)?;
+        let file = match hub.cached(&app, &release, Some(minisign)).await {
+            Some(file) => file,
+            None => {
+                hub.wifi_only().await?;
+                hub.download(&app, &release, Some(minisign))
+                    .await
+                    .map_err(say)?
+            }
+        };
         let _turn = hub.system.lock().await;
         if !hub.commit(SELF) {
-            let _ = tokio::fs::remove_file(file).await;
             return Ok(());
         }
         hub.progress(SELF, Step::Confirm, 0, 0);
@@ -198,8 +201,14 @@ mod system {
         })
         .await
         .unwrap_or_else(|_| Err("The install stopped unexpectedly. Try again.".into()));
-        let _ = tokio::fs::remove_file(file).await;
-        result
+        match result {
+            Ok(()) => {
+                hub.forget_download(SELF, &file).await;
+                Ok(())
+            }
+            Err(error) if error == STOPPED => Ok(()),
+            error => error,
+        }
     }
 }
 

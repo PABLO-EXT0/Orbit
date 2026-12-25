@@ -202,7 +202,7 @@ async fn a_cut_download_fails_and_then_resumes() {
 
     let first = fetch(&server, dir.path(), None, &proof).await;
     assert!(matches!(first, Err(DownloadError::Cut)), "{first:?}");
-    let part = dir.path().join("1.0.0.part");
+    let part = dir.path().join("1.0.0-App.bin.part");
     assert_eq!(std::fs::metadata(&part).unwrap().len(), 100_000);
     assert!(!dir.path().join("1.0.0-App.bin").exists());
 
@@ -229,8 +229,12 @@ async fn a_file_that_changed_on_the_server_starts_over() {
 async fn a_part_from_another_address_is_not_continued() {
     let server = serve(|_| whole(&data())).await;
     let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("1.0.0.part"), b"other").unwrap();
-    std::fs::write(dir.path().join("1.0.0.part.from"), "http://else/x\n\"v1\"").unwrap();
+    std::fs::write(dir.path().join("1.0.0-App.bin.part"), b"other").unwrap();
+    std::fs::write(
+        dir.path().join("1.0.0-App.bin.part.from"),
+        "http://else/x\n\"v1\"",
+    )
+    .unwrap();
     fetch(&server, dir.path(), None, &proof(&data()))
         .await
         .unwrap();
@@ -341,4 +345,51 @@ async fn too_little_space_stops_before_writing() {
         })
     ));
     assert!(empty(dir.path()));
+}
+
+#[tokio::test]
+async fn a_finished_download_is_not_asked_for_again() {
+    let server = serve(|_| whole(&data())).await;
+    let dir = tempfile::tempdir().unwrap();
+    let good = proof(&data());
+    let first = fetch(&server, dir.path(), None, &good).await.unwrap();
+    // As after closing and opening Orbit: a new downloader, the same folder.
+    let second = fetch(&server, dir.path(), None, &good).await.unwrap();
+    assert_eq!(first, second);
+    assert_eq!(server.requests.lock().unwrap().len(), 1);
+
+    // A file that no longer passes is downloaded again.
+    std::fs::write(&first, b"damaged").unwrap();
+    fetch(&server, dir.path(), None, &good).await.unwrap();
+    assert_eq!(std::fs::read(&first).unwrap(), data());
+    assert_eq!(server.requests.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn sweeping_keeps_what_is_waiting_and_what_can_resume() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in [
+        "keep.apk",
+        "old.apk",
+        "new.part",
+        "new.part.from",
+        "old.part",
+    ] {
+        std::fs::write(dir.path().join(name), b"x").unwrap();
+    }
+    let month = std::time::Duration::from_secs(30 * 24 * 60 * 60);
+    std::fs::File::options()
+        .write(true)
+        .open(dir.path().join("old.part"))
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - month)
+        .unwrap();
+    let downloader = Downloader::new(dir.path()).unwrap();
+    downloader.sweep(&["keep.apk".to_string()].into()).await;
+    let mut left: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    left.sort();
+    assert_eq!(left, ["keep.apk", "new.part", "new.part.from"]);
 }

@@ -36,6 +36,11 @@ mod mobile {
     }
 
     #[derive(Serialize)]
+    struct Label<'a> {
+        label: &'a str,
+    }
+
+    #[derive(Serialize)]
     struct Note<'a> {
         title: &'a str,
         body: &'a str,
@@ -102,6 +107,15 @@ mod mobile {
                     package_name,
                     label,
                 },
+            )
+        }
+
+        /// For an install that waits for the person: shows the question again,
+        /// or with `stop` ends that `install` with the error `stopped`.
+        pub fn question(&self, label: &str, stop: bool) -> Result<(), String> {
+            self.run(
+                if stop { "stopAsking" } else { "askAgain" },
+                Label { label },
             )
         }
 

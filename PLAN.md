@@ -39,7 +39,7 @@ tools/check_feeds.py   checks every live feed against the catalog; runs daily in
 ```
 
 ### Between the interface and Rust
-Commands: `snapshot()`, `check()`, `running()`, `install(id, close)`, `update_all(close)`, `cancel(id)`, `open(id)`, `remove(id)`, `rollback(id)` (PC), `set_setting(key, value)`, `notes(id)`, `update_self()`.
+Commands: `snapshot()`, `check()`, `running()`, `install(id, close)`, `update_all(close)`, `cancel(id)`, `ask_again(id)` and `stop_asking(id)` (phone, while Android asks), `open(id)`, `remove(id)`, `rollback(id)` (PC), `set_setting(key, value)`, `notes(id)`, `update_self()`.
 Events: `state` (whole snapshot, after a change), `progress {id, step, done, total}` (at most 10 a second). Orbit's own update uses the id `orbit`.
 
 ### An update, step by step

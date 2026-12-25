@@ -94,6 +94,8 @@ pub struct App {
     pub size: Option<u64>,
     /// Newest first, at most five.
     pub releases: Vec<Release>,
+    /// The newest version is already on the device, checked, and waits to be installed.
+    pub downloaded: bool,
     /// What happened and what to do, set when `status` is `fail`.
     pub error: Option<String>,
     /// A line for the app's page, such as that there is no release yet.
@@ -214,6 +216,7 @@ mod tests {
                 "newest": "1.3.4",
                 "size": 33163768,
                 "releases": [{"version": "1.3.4", "date": "2026-12-22", "notes": ["A new look."]}],
+                "downloaded": false,
                 "error": null,
                 "note": null,
                 "old_copy": false,

@@ -10,7 +10,7 @@ use futures_util::future::join_all;
 use orbit_core::catalog::{Catalog, CatalogApp, Feed, Platform};
 use orbit_core::download::{DownloadError, Downloader, Job, Policy};
 use orbit_core::feeds::{self, FeedError, Net, Source};
-use orbit_core::state::{self, Found, Store};
+use orbit_core::state::{self, Found, Ready, Store};
 use orbit_core::types::{
     App, CheckReport, Device, FeedRelease, Progress, Release, Snapshot, Status, Step,
 };
@@ -26,6 +26,10 @@ const BIG: u64 = 100_000_000;
 pub const SELF: &str = "orbit";
 /// At most ten progress events a second.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+/// A connection that drops is tried again this often, continuing where it was.
+const RETRIES: u32 = 3;
+/// What the phone's plugin answers when the person gave up on Android's question.
+pub const STOPPED: &str = "stopped";
 
 /// What to do when an app that is to be replaced is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +115,40 @@ pub fn say(error: FeedError) -> String {
             )
         }
     }
+}
+
+fn job<'a>(release: &'a FeedRelease, proof: &'a Proof, policy: &'a Policy) -> Job<'a> {
+    Job {
+        url: &release.file.url,
+        name: release.file.sha256.as_deref().unwrap_or(&release.version),
+        size: release.file.size,
+        proof,
+        policy,
+    }
+}
+
+/// A connection that failed or broke off, which is worth another try.
+fn is_dropped(error: &FeedError) -> bool {
+    matches!(
+        error,
+        FeedError::Network(_) | FeedError::Fetch(DownloadError::Network(_) | DownloadError::Cut)
+    )
+}
+
+/// 2, 4 and 8 seconds.
+async fn pause(tries: &mut u32) {
+    *tries += 1;
+    tokio::time::sleep(Duration::from_secs(1 << *tries)).await;
+}
+
+/// Orbit's own versions are plain `1.2.3`.
+fn is_newer(version: &str, than: &str) -> bool {
+    let parts = |v: &str| {
+        v.split('.')
+            .map(|n| n.parse().unwrap_or(0))
+            .collect::<Vec<u64>>()
+    };
+    parts(version) > parts(than)
 }
 
 fn is_offline(error: &FeedError) -> bool {
@@ -228,7 +266,12 @@ impl Hub {
     }
 
     pub async fn ready(&self) {
-        self.scanned.get_or_init(|| self.scan()).await;
+        self.scanned
+            .get_or_init(|| async {
+                self.scan().await;
+                self.tidy().await;
+            })
+            .await;
     }
 
     pub fn emit(&self) {
@@ -453,6 +496,7 @@ impl Hub {
             data.report = report.clone();
             data.checking = false;
         }
+        self.tidy().await;
         self.emit();
         self.update_on_its_own();
         self.notify();
@@ -588,7 +632,7 @@ impl Hub {
             {
                 let mut data = hub.data();
                 data.jobs.remove(&app.id);
-                if let Err(error) = result {
+                if let Some(error) = result.err().filter(|e| e != STOPPED) {
                     data.errors.insert(app.id.clone(), error);
                 }
                 hub.save(&data);
@@ -690,16 +734,16 @@ impl Hub {
         };
         // From here on it can no longer be stopped.
         if !self.commit(&app.id) {
-            let _ = tokio::fs::remove_file(&file).await;
             return Ok(());
         }
         let _turn = self.system.lock().await;
         let result = self.replace(app, platform, open, &file, &release).await;
-        let _ = tokio::fs::remove_file(&file).await;
         self.rescan(app).await;
+        // A no, or an app left for later, keeps the download for next time.
         if !result? {
             return Ok(());
         }
+        self.forget_download(&app.id, &file).await;
 
         let version = release.version.clone();
         let mut data = self.data();
@@ -798,7 +842,6 @@ impl Hub {
         platform: Platform,
     ) -> Result<(FeedRelease, PathBuf), String> {
         self.progress(&app.id, Step::Start, 0, 0);
-        self.wifi_only().await?;
         let (seen, installed) = {
             let data = self.data();
             (
@@ -806,9 +849,17 @@ impl Hub {
                 Self::view(&data, app).installed,
             )
         };
-        let release = feeds::read(&self.net, app, platform, seen.as_deref())
-            .await
-            .map_err(say)?;
+        // What is already here needs no network at all.
+        let kept = self.kept(app).await;
+        let release = match &kept {
+            Some((release, _)) => release.clone(),
+            None => {
+                self.wifi_only().await?;
+                self.read_feed(app, platform, seen.as_deref())
+                    .await
+                    .map_err(say)?
+            }
+        };
         if installed.is_some_and(|have| feeds::compare(&app.feed, &release.version, &have).is_lt())
         {
             return Err(format!(
@@ -816,11 +867,100 @@ impl Hub {
                 app.name
             ));
         }
-        let file = self
-            .download(app, &release, feed_key(app))
-            .await
-            .map_err(say)?;
+        let file = match kept {
+            Some((_, file)) => file,
+            None => self
+                .download(app, &release, feed_key(app))
+                .await
+                .map_err(say)?,
+        };
         Ok((release, file))
+    }
+
+    async fn read_feed(
+        &self,
+        app: &CatalogApp,
+        platform: Platform,
+        seen: Option<&str>,
+    ) -> Result<FeedRelease, FeedError> {
+        let mut tries = 0;
+        loop {
+            match feeds::read(&self.net, app, platform, seen).await {
+                Err(error) if tries < RETRIES && is_dropped(&error) => pause(&mut tries).await,
+                result => return result,
+            }
+        }
+    }
+
+    /// The finished download of the newest known release, checked again.
+    async fn kept(&self, app: &CatalogApp) -> Option<(FeedRelease, PathBuf)> {
+        let release = {
+            let data = self.data();
+            let ready = data.store.ready.get(&app.id)?;
+            data.store
+                .latest
+                .get(&app.id)
+                .is_some_and(|latest| ready.is_of(latest))
+                .then(|| ready.release.clone())?
+        };
+        let file = self.cached(app, &release, feed_key(app)).await?;
+        Some((release, file))
+    }
+
+    /// The downloaded file of `release`, if it is already here and passes.
+    pub async fn cached(
+        &self,
+        app: &CatalogApp,
+        release: &FeedRelease,
+        key: Option<&str>,
+    ) -> Option<PathBuf> {
+        let proof = Proof::for_release(release, key).ok()?;
+        let policy = Policy::github(&app.repo).ok()?;
+        self.files.cached(job(release, &proof, &policy)).await
+    }
+
+    /// The download of `id` was installed, so it is not needed any more.
+    pub async fn forget_download(&self, id: &str, file: &Path) {
+        let _ = tokio::fs::remove_file(file).await;
+        let mut data = self.data();
+        data.store.ready.remove(id);
+        self.save(&data);
+    }
+
+    /// Drops downloads that were installed or replaced by a newer release.
+    pub async fn tidy(&self) {
+        let keep: BTreeSet<String> = {
+            let mut data = self.data();
+            if !data.jobs.is_empty() {
+                return;
+            }
+            let own = self.handle.package_info().version.to_string();
+            let Data {
+                catalog,
+                store,
+                found,
+                ..
+            } = &mut *data;
+            let latest = &store.latest;
+            store.ready.retain(|id, ready| {
+                let version = &ready.release.version;
+                if id == SELF {
+                    return is_newer(version, &own);
+                }
+                let Some(app) = catalog.app(id) else {
+                    return false;
+                };
+                latest.get(id).is_some_and(|l| ready.is_of(l))
+                    && found
+                        .get(id)
+                        .and_then(|f| f.version.as_deref())
+                        .is_none_or(|have| feeds::compare(&app.feed, version, have).is_gt())
+            });
+            let keep = data.store.ready.values().map(|r| r.file.clone()).collect();
+            self.save(&data);
+            keep
+        };
+        self.files.sweep(&keep).await;
     }
 
     pub async fn download(
@@ -831,26 +971,71 @@ impl Hub {
     ) -> Result<PathBuf, FeedError> {
         let proof = Proof::for_release(release, key)?;
         let policy = Policy::github(&app.repo)?;
-        let job = Job {
-            url: &release.file.url,
-            name: release.file.sha256.as_deref().unwrap_or(&release.version),
-            size: release.file.size,
-            proof: &proof,
-            policy: &policy,
-        };
+        let job = job(release, &proof, &policy);
         let mut last: Option<Instant> = None;
-        let file = self
-            .files
-            .fetch(job, |done, total| {
-                if done == total {
-                    self.progress(&app.id, Step::Verify, 0, 0);
-                } else if last.is_none_or(|at| at.elapsed() >= PROGRESS_EVERY) {
-                    last = Some(Instant::now());
-                    self.progress(&app.id, Step::Download, done, total);
-                }
-            })
-            .await?;
+        let mut tries = 0;
+        let file = loop {
+            let fetched = self
+                .files
+                .fetch(job, |done, total| {
+                    if done == total {
+                        self.progress(&app.id, Step::Verify, 0, 0);
+                    } else if last.is_none_or(|at| at.elapsed() >= PROGRESS_EVERY) {
+                        last = Some(Instant::now());
+                        self.progress(&app.id, Step::Download, done, total);
+                    }
+                })
+                .await
+                .map_err(FeedError::from);
+            match fetched {
+                Err(error) if tries < RETRIES && is_dropped(&error) => pause(&mut tries).await,
+                result => break result?,
+            }
+        };
+        // Remembered at once: Orbit may be closed before it is installed.
+        let name = Downloader::file_name(&job)?;
+        let mut data = self.data();
+        // The feed may have moved on since the last check: show what was fetched.
+        if app.id != SELF {
+            data.store.found(app, release.clone());
+        }
+        data.store.ready.insert(
+            app.id.clone(),
+            Ready {
+                release: release.clone(),
+                file: name,
+            },
+        );
+        self.save(&data);
         Ok(file)
+    }
+
+    /// Shows Android's question again, for one that was lost.
+    pub async fn ask_again(&self, id: &str) -> Result<(), String> {
+        self.question(id, false).await
+    }
+
+    /// Gives up on Android's question. The download is kept.
+    pub async fn stop_asking(&self, id: &str) -> Result<(), String> {
+        self.question(id, true).await
+    }
+
+    #[cfg(target_os = "android")]
+    async fn question(&self, id: &str, stop: bool) -> Result<(), String> {
+        let label = if id == SELF {
+            "Orbit".to_string()
+        } else {
+            self.app(id)?.0.name
+        };
+        let handle = self.handle.clone();
+        tokio::task::spawn_blocking(move || platform::android::question(&handle, &label, stop))
+            .await
+            .map_err(|_| "That stopped unexpectedly. Try again.".to_string())?
+    }
+
+    #[cfg(not(target_os = "android"))]
+    async fn question(&self, _id: &str, _stop: bool) -> Result<(), String> {
+        Ok(())
     }
 
     /// The phone's "Download on Wi-Fi only".

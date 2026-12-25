@@ -38,9 +38,12 @@ function act(s, app, cls = '') {
   const [command, label] = action(app, s.snap.device), c = `act ${app.status} ${cls}`;
   if (app.status === 'none') return h('span', { class: c }, label);
   // An install reports its progress; removing and going back do not, and cannot be stopped.
-  if (app.status === 'busy') return h('button', { class: c, 'data-do': 'cancel', 'data-id': app.id, 'data-stop': app.id, 'aria-label': 'Stop ' + app.name, disabled: !canStop(s.progress[app.id]) }, s.progress[app.id] ? 'Stop' : 'Working');
+  if (app.status === 'busy') return h('button', { class: c, 'data-do': 'cancel', 'data-id': app.id, 'data-stop': app.id, 'aria-label': 'Stop ' + app.name, disabled: !stoppable(s, app.id) }, s.progress[app.id] ? 'Stop' : 'Working');
   return h('button', { class: c, 'data-do': command, 'data-id': app.id, disabled: !command }, label);
 }
+/* The phone's installer asks the person, and that question can get lost */
+const asks = (s, id) => s.snap.device === 'phone' && s.progress[id]?.step === 'confirm';
+const stoppable = (s, id) => asks(s, id) || canStop(s.progress[id]);
 function allButton(s, cls = '') {
   const n = s.snap.apps.filter(hasUpdate).length;
   return n && s.snap.online ? h('button', { class: 'act all ' + cls, 'data-do': 'all' }, n > 1 ? 'Update all' : 'Update now') : null;
@@ -53,7 +56,8 @@ function tracker(s, id, self = false) {
     h('div', { class: 'track-top' }, h('b', { 'data-pct': id }), h('span', { 'data-pt': id })),
     h('div', { class: 'bar', role: 'progressbar', 'aria-label': 'Update progress', 'aria-valuemin': 0, 'aria-valuemax': 100 }, h('i', { 'data-p': id })),
     h('ol', null, stepList(s.snap.device, { self, closes }).map(([step, label]) => h('li', { 'data-step': step }, label))),
-    h('p', { 'data-hint': id }));
+    h('p', { 'data-hint': id }),
+    s.snap.device === 'phone' && h('button', { class: 'act again', 'data-do': 'again', 'data-id': id, 'data-again': id, hidden: !asks(s, id) }, 'Install'));
 }
 const tracked = (s, app) => app.status === 'busy' && s.progress[app.id] ? tracker(s, app.id) : null;
 function orbitNews(s) {
@@ -101,7 +105,7 @@ function appPage(s, app) {
     h('dl', { class: 'facts' },
       app.status !== 'none' && fact('On ' + DEV[device], app.installed ?? (isInstalled(app) ? 'Version not recognised' : 'Not installed')),
       fact('Newest', app.newest ?? (app.note ? 'None yet' : 'Not checked yet')),
-      app.status !== 'none' && app.newest != null && fact('Download', mb(app.size)),
+      app.status !== 'none' && app.newest != null && fact('Download', app.downloaded ? 'Done' : mb(app.size)),
       a && fact('Made for', a.runs)),
     r ? h('section', { class: 'new' }, h('h3', null, `${k ? 'In' : 'New in'} ${r.version} `, h('small', null, dayText(r.date))), notes(r.notes)) : h('p', null, 'No release notes yet.'),
     releases.length > 1 && h('div', { class: 'vers', role: 'group', 'aria-label': 'Earlier versions' },
@@ -119,7 +123,7 @@ function updatesPage(s) {
     h('div', { class: 'rows' }, rows.length ? rows.map(a => h('article', { class: 'row' }, icon(a, 52),
       h('div', { class: 'row-t' },
         h('h3', null, h('button', { 'data-do': 'app', 'data-id': a.id }, a.name)),
-        h('p', null, `${a.installed ? a.installed + ' to ' : ''}${a.newest ?? 'newest'}, ${mb(a.size)}`),
+        h('p', null, `${a.installed ? a.installed + ' to ' : ''}${a.newest ?? 'newest'}, ${a.downloaded ? 'downloaded' : mb(a.size)}`),
         fail(a)),
       act(s, a), tracked(s, a) ?? notes(a.releases[0]?.notes.slice(0, 3) ?? [])))
       : h('p', { class: 'empty' }, online ? 'New versions show up here with what changed and how big they are.' : 'Connect to the internet to check for new versions.')),
@@ -298,7 +302,8 @@ class Screen {
       all(`[data-pt="${id}"]`).forEach(e => e.textContent = stepText(p));
       all(`[data-pct="${id}"]`).forEach(e => e.textContent = percent(p) + '%');
       all(`[data-hint="${id}"]`).forEach(e => { const t = stepHint(p, self); if (e.textContent !== t) e.textContent = t; });
-      all(`[data-stop="${id}"]`).forEach(e => { e.disabled = !canStop(p); });
+      all(`[data-stop="${id}"]`).forEach(e => { e.disabled = !stoppable(this, key); });
+      all(`[data-again="${id}"]`).forEach(e => { e.hidden = !asks(this, key); });
       all(`[data-track="${id}"]`).forEach(track => {
         track.querySelector('.bar').setAttribute('aria-valuenow', percent(p));
         const steps = [...track.querySelectorAll('li')], at = Math.max(0, steps.findIndex(li => li.dataset.step === p?.step));
@@ -336,13 +341,14 @@ class Screen {
     try { if (this.snap.device === 'pc') open = await this.backend.call('running') ?? []; }
     catch { /* an app that is open is then left alone, and says so */ }
     finally { this.looking = false; }
-    const shut = apps.filter(a => open.includes(a.id)), big = this.snap.settings.ask && apps.some(a => a.size == null || a.size > BIG);
+    const fetched = apps.filter(a => !a.downloaded);
+    const shut = apps.filter(a => open.includes(a.id)), big = this.snap.settings.ask && fetched.some(a => a.size == null || a.size > BIG);
     if (!shut.length && !big) return run(false);
     const names = listText(shut.map(a => a.name)), one = shut.length === 1, it = one ? 'it' : 'them';
     const text = [
       shut.length && `${names} ${one ? 'is' : 'are'} open. Orbit downloads first, then closes ${it}, updates and opens ${it} again. Save or finish what ${one ? 'it is' : 'they are'} doing.`,
       ...shut.map(a => a.close_note),
-      big && `The download is ${totalText(apps)}. This counts against your internet quota.`,
+      big && `The download is ${totalText(fetched)}. This counts against your internet quota.`,
     ].filter(Boolean).join(' ');
     this.ask(shut.length ? `Close ${names} and update?` : title, text, 'Not now', shut.length ? 'Close and update' : 'Download', () => {
       for (const a of shut) this.closing.add(a.id);
@@ -374,7 +380,7 @@ class Screen {
         h('small', null, phone ? 'Android closes Orbit to update it. Open it again when that is done.' : 'Leave Orbit open. It restarts by itself.')],
       h('div', { class: 'card-act' }, error
         ? [h('button', { class: 'act soft', 'data-do': 'self-close' }, 'Close'), h('button', { class: 'act', 'data-do': 'self-retry' }, 'Try again')]
-        : h('button', { class: 'act soft', 'data-do': 'cancel', 'data-id': 'orbit', 'data-stop': 'orbit', disabled: !canStop(this.progress.orbit) }, 'Stop'))));
+        : h('button', { class: 'act soft', 'data-do': 'cancel', 'data-id': 'orbit', 'data-stop': 'orbit', disabled: !stoppable(this, 'orbit') }, 'Stop'))));
     this.launch.hidden = false; this.behind(true); this.sync();
     this.launch.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
   }
@@ -404,7 +410,9 @@ class Screen {
     else if (k === 'open') this.send('open', { id }).then(ok => ok && this.say(`Opening ${app.name}.`));
     else if (k === 'install') this.download([app], `${app.status === 'absent' ? 'Install' : 'Update'} ${app.name}?`, close => this.send('install', { id, close }));
     else if (k === 'all') this.download(wants(this.snap), 'Update everything?', close => this.send('update_all', { close }));
-    else if (k === 'cancel') this.send('cancel', { id }).then(ok => ok && this.say('Stopped. Nothing was changed.'));
+    // Once Android has been asked, stopping means taking the question back. The download is kept.
+    else if (k === 'cancel') this.send(asks(this, id) ? 'stop_asking' : 'cancel', { id }).then(ok => ok && this.say('Stopped. Nothing was changed.'));
+    else if (k === 'again') this.send('ask_again', { id });
     else if (k === 'check') this.check();
     else if (k === 'self') this.ask('Update Orbit?', this.snap.device === 'phone' ? 'Orbit downloads the new version and Android asks you to confirm. Android then closes Orbit: open it again.' : 'Orbit downloads the new version, installs it and restarts by itself.', 'Not now', 'Update', () => this.selfUpdate());
     else if (k === 'self-retry') this.selfUpdate();
