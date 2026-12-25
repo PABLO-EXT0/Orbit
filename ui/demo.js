@@ -29,6 +29,8 @@ const DEMO_APPS = [
     ['0.1.0', '2026-12-24', ['First release: send photos, videos and files.']]]],
   ['sleeve', 'Sleeve', '#ff9fb9', [null, 2.9], [
     ['0.5.0', '2026-12-24', ['Sleeve now updates from its own feed.', 'Video: cut, crop, add music or text, save a frame and compress.']]]],
+  ['underpass', 'Underpass', '#6edca0', [92, 21.6], [
+    ['0.4.0', '2026-12-25', ['Lastgig can pause chosen apps while the VPN stays on.']]]],
 ];
 /* Two apps that could arrive with a newer catalog: Orbit has no artwork for them. */
 const DEMO_EXTRA = [
@@ -52,6 +54,7 @@ function demoSnapshot(scenario, device, now = Date.now()) {
     return {
       id, name, color, status, installed, newest: rel[0]?.[0] ?? null, size: sizes[d] != null ? Math.round(sizes[d] * 1e6) : null,
       note: null,
+      close_note: id === 'underpass' && device === 'pc' ? 'Your VPN disconnects while Underpass updates. Press Connect again afterwards, unless it connects by itself when it opens.' : null,
       remove_note: id !== 'lastgig' || !made ? null : device === 'pc' ? 'Its helper service stays installed. To remove it too, first use Setup, Remove helper inside Lastgig.' : null,
       releases: rel.map(([version, date, notes]) => ({ version, date, notes })),
       system: false, has_previous: status === 'update' && installed != null,

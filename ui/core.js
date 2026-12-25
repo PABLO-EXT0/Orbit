@@ -23,6 +23,7 @@ const ART = {
   lastgig: { what: 'Internet quota watcher', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
   sleeve: { what: 'Photos and albums', runs: 'Android', icon: 'png', shots: ['phone'] },
   boxcar: { what: 'Send photos, videos and files', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
+  underpass: { what: 'Your own VPN', runs: 'Android and Linux', icon: 'png', shots: [] },
 };
 const art = id => Object.hasOwn(ART, id) ? ART[id] : null;
 const planet = (app, size) => h('span', { class: 'planet art', style: { '--c': cleanColor(app.color), ...(size && { width: size + 'px', height: size + 'px' }) } });
@@ -340,6 +341,7 @@ class Screen {
     const names = listText(shut.map(a => a.name)), one = shut.length === 1, it = one ? 'it' : 'them';
     const text = [
       shut.length && `${names} ${one ? 'is' : 'are'} open. Orbit downloads first, then closes ${it}, updates and opens ${it} again. Save or finish what ${one ? 'it is' : 'they are'} doing.`,
+      ...shut.map(a => a.close_note),
       big && `The download is ${totalText(apps)}. This counts against your internet quota.`,
     ].filter(Boolean).join(' ');
     this.ask(shut.length ? `Close ${names} and update?` : title, text, 'Not now', shut.length ? 'Close and update' : 'Download', () => {

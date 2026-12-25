@@ -168,6 +168,9 @@ pub fn view(
     let remove_note = platform
         .and_then(|p| app.platforms.get(&p))
         .and_then(|s| s.remove_note.clone());
+    let close_note = platform
+        .and_then(|p| app.platforms.get(&p))
+        .and_then(|s| s.close_note.clone());
     let status = if !made {
         Status::None
     } else if busy {
@@ -215,6 +218,7 @@ pub fn view(
         }),
         old_copy,
         remove_note,
+        close_note,
         system: found.is_some_and(|f| f.system),
         has_previous: !busy && found.is_some_and(|f| f.has_previous),
     }

@@ -140,6 +140,7 @@ mod system {
             min_sdk: None,
             per_machine: false,
             remove_note: None,
+            close_note: None,
         };
         Ok(CatalogApp {
             id: "orbit".into(),

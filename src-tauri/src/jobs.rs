@@ -975,11 +975,20 @@ fn show(handle: &AppHandle, title: &str, body: &str) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "android"))]
-fn show(_: &AppHandle, title: &str, body: &str) -> Result<(), String> {
+fn show(_handle: &AppHandle, title: &str, body: &str) -> Result<(), String> {
     let mut note = notify_rust::Notification::new();
     note.appname("Orbit").summary(title).body(body);
     #[cfg(target_os = "linux")]
     note.hint(notify_rust::Hint::SuppressSound(true));
+    // An AppImage has no icon in the system's theme, so hand over the file.
+    #[cfg(target_os = "linux")]
+    if let Ok(dir) = tauri::Manager::path(_handle).app_cache_dir() {
+        let file = dir.join("notification.png");
+        let icon = include_bytes!("../icons/128x128.png");
+        if std::fs::create_dir_all(&dir).is_ok() && std::fs::write(&file, icon).is_ok() {
+            note.icon(&file.to_string_lossy());
+        }
+    }
     #[cfg(windows)]
     note.app_id("space.vortexmc.orbit");
     note.show().map(drop).map_err(|e| e.to_string())

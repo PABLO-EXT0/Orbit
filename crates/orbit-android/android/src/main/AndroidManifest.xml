@@ -17,6 +17,7 @@
         <!-- Not in the catalog's Android apps until its certificate is known. -->
         <package android:name="com.boxcar.app" />
         <package android:name="space.vortexmc.sleeve" />
+        <package android:name="space.vortexmc.underpass" />
     </queries>
 
     <application>

@@ -102,6 +102,8 @@ pub struct App {
     pub old_copy: bool,
     /// Added to the question before removing.
     pub remove_note: Option<String>,
+    /// Added to the question before closing it for an update.
+    pub close_note: Option<String>,
     /// Installed by the system's package manager: Orbit can only open it.
     pub system: bool,
     /// There is a version to go back to.
@@ -216,6 +218,7 @@ mod tests {
                 "note": null,
                 "old_copy": false,
                 "remove_note": null,
+                "close_note": null,
                 "system": false,
                 "has_previous": true
             }],

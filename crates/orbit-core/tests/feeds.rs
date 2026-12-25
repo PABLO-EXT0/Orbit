@@ -48,6 +48,7 @@ impl Source for Samples {
             "Lastgig" => "lastgig",
             "Boxcar" => "boxcar",
             "Sleeve" => "sleeve",
+            "Underpass" => "underpass",
             other => other,
         };
         if self.unreleased {
@@ -110,6 +111,7 @@ async fn every_app_reads_on_every_platform() {
             "lastgig 0.1.0",
             "ledger 2.0.112",
             "sleeve 0.5.0",
+            "underpass 0.4.0",
             "vidsize 0.1.10",
             "vortexmc 1.3.4"
         ]
@@ -263,13 +265,19 @@ async fn history_is_filtered_sorted_and_cached() {
 
 #[tokio::test]
 async fn feed_branches_and_signed_names() {
-    for id in ["lastgig", "boxcar", "sleeve"] {
+    for id in ["lastgig", "boxcar", "sleeve", "underpass"] {
         let app = app(id);
         for platform in app.platforms.keys().copied() {
             let r = feeds::read(&Samples::default(), &app, platform, None)
                 .await
                 .unwrap();
-            let folder = format!("/releases/download/{id}-v{}/", r.version);
+            // Underpass tags its releases with the version alone.
+            let prefix = if id == "underpass" {
+                String::new()
+            } else {
+                format!("{id}-")
+            };
+            let folder = format!("/releases/download/{prefix}v{}/", r.version);
             assert!(r.file.url.contains(&folder));
             // The trusted comment names the file and version, as Orbit requires.
             let text = base64_decode(r.file.signature.as_deref().unwrap());
