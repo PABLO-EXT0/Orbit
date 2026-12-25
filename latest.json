@@ -1,20 +1,20 @@
 {
-  "version": "0.1.7",
-  "notes": "- Merge pull request #11 from PABLO-EXT0/claude/project-thread-umrxgk (5d08135)\n- style: cargo fmt (e9e1f1e)\n- feat: show update progress, close open apps before updating, and stop the planets' twitch (3d82ebf)\n- Merge pull request #10 from PABLO-EXT0/claude/project-thread-iebtzc (0c1eaa9)\n- feat: carry the website's Swarm look into Orbit (4f9dad1)\n- Merge pull request #9 from PABLO-EXT0/claude/project-thread-iebtzc (ed0db87)\n- feat: add Sleeve, and say when an installed copy has to be removed first (022bc14)\n- fix: Orbit no longer opens as a blank window on Linux with NVIDIA (#8) (aea7346)\n- chore: license under GPL-3.0-only and add code signing policy (#7) [skip ci] (dedeee9)\n- chore: license under GPL-3.0-only and add code signing policy (f8e7202)",
-  "pub_date": "2026-12-24T21:15:50Z",
+  "version": "0.1.8",
+  "notes": "- Merge pull request #13 from PABLO-EXT0/claude/project-thread-m1rv5t (ef1fad8)\n- fix: keep names clear of a playing planet, and end a tap's play on leaving its page (43d9afe)\n- feat: planets turn into what their app does under the pointer (0f73798)\n- Merge pull request #12 from PABLO-EXT0/claude/project-thread-m1rv5t (e5f9322)\n- fix: say that removing Underpass's helper also loses the saved servers (4842507)\n- feat: add Underpass, warn that closing it drops the VPN, and use the current icon in notifications (e047452)\n- Merge pull request #11 from PABLO-EXT0/claude/project-thread-umrxgk (5d08135)\n- style: cargo fmt (e9e1f1e)\n- feat: show update progress, close open apps before updating, and stop the planets' twitch (3d82ebf)\n- Merge pull request #10 from PABLO-EXT0/claude/project-thread-iebtzc (0c1eaa9)",
+  "pub_date": "2026-12-25T11:08:47Z",
   "platforms": {
     "linux-x86_64": {
-      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.7/Orbit_0.1.7_amd64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdmxEbGFmdzlRMHJLd0dnamhBMXM0WVRWWVdsc3FYVWdFNXJhQk90c0VpSmdVSWdTU1YyemtsTDFiR29vZ0VRcG1KYmJvb3B1NnlwakYwcm1ZdFIzNVFJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTQ2OTUwCWZpbGU6T3JiaXRfMC4xLjdfYW1kNjQuQXBwSW1hZ2UKZGVUYW1RNHJUaGViWi9tOHdSRWpmQTdWa3NCYi92NWJ6SU9uN1R6RFBYVXVJZVlzS1VLTXk2MkloQTRDSHM5eGpQN09VdUE4M2JrQkZFNmhSdXJrRFE9PQo="
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.8/Orbit_0.1.8_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdmxmS2lTNkR0WXA3RUNIWlhJTGZFWGpNdDBicGhLWEFZc25qWGlKQ1hSMzBlbFpLSlBpOEhhNU1FWkowSWRJQ2RPM0tuQ0I5Y0ZPSDdkbW5DN2RYaVFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTk2OTI2CWZpbGU6T3JiaXRfMC4xLjhfYW1kNjQuQXBwSW1hZ2UKcllaYVRlbFdvcWVObnhwaGx5ZnA0aUpxeS9VQ0pqNXIwMXMrcWR1RS9GN3gvVWJpWWRGaWpuRUxoVXlJR3NFQm9wc091WTdZZ0ZCQVVub3lDSk82QVE9PQo="
     },
     "windows-x86_64": {
-      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.7/Orbit_0.1.7_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnJuSWx1WmtBV2Ixd1pWNkFHM1VJTzRuYjRndENKRXhLa1Z6S3pic2IrUTVKcCtYNkxqaTRQRTBIczZNd0NYNjBwWFBtYnU5WFJSS1NBRXZ6WDdwNndRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTQ2OTUwCWZpbGU6T3JiaXRfMC4xLjdfeDY0LXNldHVwLmV4ZQpNMUNWVE5Td0JCZkxuZ1IrdW9WM2hGaVdpYWVBT3J1T09XQkRJM3pidkZFeWlnZlpmTGJqK2F0d2xsdUdUUkxDMVBDRUhLOFBnNllxY0U2SEc5WWdCZz09Cg=="
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.8/Orbit_0.1.8_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnNudDNQSUpqVEhiWmMwY2thbFJtaExOV3BFT0tqc0ZIbHFvYUFickJuRnVsdkllYmlqZklLaStoZm8vZEJudjJQOG53dHQ2RkxPeHRYYmFycktGdGdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTk2OTI2CWZpbGU6T3JiaXRfMC4xLjhfeDY0LXNldHVwLmV4ZQpXQkRTWXNYRG8vRW9lR3doMzYyY0pUVks2dFNPRWJ5Q0Q0QnZLbHNUdTRxaGlMaXdBQzRFVzB1ZEJsOCtpZjZmUGpQWFZVd2xWSnJVZ2VhekZxTi9EZz09Cg=="
     },
     "android-aarch64": {
-      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.7/Orbit-0.1.7-android-arm64.apk",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdmtqWjFadENjbkcraHhmdmFZWGJPK0dsZTFuV0NRYmJGaS9wNzkrNmFGb08rT2dZb3JWYk9QbTBlQUU5dkVaME1JOWI0N0w5YkFCRVBGcndNM0E2Z2djPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTQ2OTUwCWZpbGU6T3JiaXQtMC4xLjctYW5kcm9pZC1hcm02NC5hcGsKVGs2ZUNQVE4zNnA3d25ybDh1SWtsY1liMWpEK2RHQXdzbFZJUzJPWGhzMUZBVWNVL2VVRzEyMGVTWHg5WElndnRkNzFFUVJtMTF4Z3JtYjFxVG05Qnc9PQo=",
-      "sha256": "1cf990fabfe864fabfb8919bbb9b3648c68ea2fd6ce7623bf3ba6b2665914360"
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.8/Orbit-0.1.8-android-arm64.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnZpK3cvd1ZPMDRkNXRMaVdnaGw1OUZ2Nk5Ya0VZUzZUWXVJZ3A2dnlQaFk1cUQ0QlNoVnNBSW9vTjFjTlM0VEd4THRlTTVVTkRjT2xkOHRHQTRkZHdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTk2OTI2CWZpbGU6T3JiaXQtMC4xLjgtYW5kcm9pZC1hcm02NC5hcGsKQkdkUTFmZCt6M2psRHRGWUNJTWxaTTRMNjVpNWhid3Z3a1k4aFZ0K1N0cDEyd1hwRVFtamM4U3Y2QTh2Nm9uTEJwMGF0eCswR2N0MEdYYVVJRW9DQ0E9PQo=",
+      "sha256": "b9b31b7fa1898de339884f0912d336d68cf5a0fdf8193fe6b119e6600ccae831"
     }
   }
 }
