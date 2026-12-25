@@ -12,6 +12,10 @@ use tauri::AppHandle;
 pub mod android;
 #[cfg(target_os = "linux")]
 mod appimagelauncher;
+// Only Linux asks, but the window type is part of every system's interface.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod hyprland;
+pub use hyprland::Spot;
 #[cfg(target_os = "linux")]
 pub mod linux;
 #[cfg(windows)]
@@ -77,6 +81,30 @@ mod system {
         linux::close(app)
     }
 
+    pub fn windows(app: &CatalogApp) -> Option<Vec<Spot>> {
+        linux::windows(app)
+    }
+
+    pub fn open_on(app: &CatalogApp, spots: &[Spot]) -> Result<(), String> {
+        linux::open_on(app, spots)
+    }
+
+    pub fn keep_own_place(note: &Path) {
+        linux::keep_own_place(note);
+        // The restarted Orbit inherits this process's environment.
+        for key in linux::LAUNCH_TOKENS {
+            std::env::remove_var(key);
+        }
+    }
+
+    pub fn take_own_place(note: &Path) {
+        linux::take_own_place(note);
+    }
+
+    pub fn open_hidden(app: &CatalogApp) -> Result<bool, String> {
+        linux::open_hidden(app)
+    }
+
     pub fn remove(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
         linux::remove(app)
     }
@@ -119,6 +147,23 @@ mod system {
 
     pub fn close(app: &CatalogApp) -> Result<(), String> {
         windows::close(app)
+    }
+
+    /// Only Linux can tell a window from a tray icon, or where it is.
+    pub fn windows(_: &CatalogApp) -> Option<Vec<Spot>> {
+        None
+    }
+
+    pub fn open_on(_: &CatalogApp, _: &[Spot]) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn keep_own_place(_: &Path) {}
+
+    pub fn take_own_place(_: &Path) {}
+
+    pub fn open_hidden(_: &CatalogApp) -> Result<bool, String> {
+        Ok(false)
     }
 
     pub fn remove(_: &AppHandle, app: &CatalogApp) -> Result<(), String> {
@@ -166,6 +211,23 @@ mod system {
         Ok(())
     }
 
+    /// Only Linux can tell a window from a tray icon, or where it is.
+    pub fn windows(_: &CatalogApp) -> Option<Vec<Spot>> {
+        None
+    }
+
+    pub fn open_on(_: &CatalogApp, _: &[Spot]) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn keep_own_place(_: &Path) {}
+
+    pub fn take_own_place(_: &Path) {}
+
+    pub fn open_hidden(_: &CatalogApp) -> Result<bool, String> {
+        Ok(false)
+    }
+
     pub fn remove(handle: &AppHandle, app: &CatalogApp) -> Result<(), String> {
         android::remove(handle, app)
     }
@@ -208,6 +270,22 @@ mod system {
         Ok(())
     }
 
+    pub fn windows(_: &CatalogApp) -> Option<Vec<Spot>> {
+        None
+    }
+
+    pub fn open_on(_: &CatalogApp, _: &[Spot]) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn keep_own_place(_: &Path) {}
+
+    pub fn take_own_place(_: &Path) {}
+
+    pub fn open_hidden(_: &CatalogApp) -> Result<bool, String> {
+        Ok(false)
+    }
+
     pub fn remove(_: &AppHandle, _: &CatalogApp) -> Result<(), String> {
         Err(NO.into())
     }
@@ -217,4 +295,7 @@ mod system {
     }
 }
 
-pub use system::{close, install, installed, open, remove, rollback, running};
+pub use system::{
+    close, install, installed, keep_own_place, open, open_hidden, open_on, remove, rollback,
+    running, take_own_place, windows,
+};

@@ -100,6 +100,8 @@ pub struct App {
     pub error: Option<String>,
     /// A line for the app's page, such as that there is no release yet.
     pub note: Option<String>,
+    /// What the last update left for the person to do, such as to start the app.
+    pub after: Option<String>,
     /// Installed but signed with another key: it has to be removed before an update.
     pub old_copy: bool,
     /// Added to the question before removing.
@@ -221,6 +223,7 @@ mod tests {
                 "note": null,
                 "old_copy": false,
                 "remove_note": null,
+                "after": null,
                 "close_note": null,
                 "system": false,
                 "has_previous": true

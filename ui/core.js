@@ -99,6 +99,7 @@ function appPage(s, app) {
       here && !app.system && h('button', { class: 'round', 'data-do': 'remove', 'data-id': app.id, 'aria-label': 'Remove ' + app.name }, stroke(G.bin, 22))),
     tracked(s, app),
     fail(app),
+    app.after && h('p', { class: 'note' }, app.after),
     // unless the button already says it
     app.note && action(app, device)[1] !== noteText(app) && h('p', { class: 'note' }, app.note),
     app.system && h('p', null, 'Updated by your system.'),
@@ -229,6 +230,7 @@ class Screen {
       if (id === 'orbit' || app?.status === 'busy') continue;
       const was = before?.apps.find(a => a.id === id);
       if (app?.status === 'ok' && was?.status === 'busy') done.push(was.installed == null ? `${app.name} is installed.` : `${app.name} is updated to ${app.installed}.`);
+      if (app?.status === 'ok' && was?.status === 'busy' && app.after) done.push(app.after);
       delete this.progress[id]; this.closing.delete(id);
     }
     if (done.length) this.say(done.join(' '));
@@ -346,7 +348,7 @@ class Screen {
     if (!shut.length && !big) return run(false);
     const names = listText(shut.map(a => a.name)), one = shut.length === 1, it = one ? 'it' : 'them';
     const text = [
-      shut.length && `${names} ${one ? 'is' : 'are'} open. Orbit downloads first, then closes ${it}, updates and opens ${it} again. Save or finish what ${one ? 'it is' : 'they are'} doing.`,
+      shut.length && `${names} ${one ? 'is' : 'are'} open. Orbit downloads first, then closes ${it}, updates and opens ${it} again where ${it} ${one ? 'was' : 'were'}. An app left only in the tray may stay closed. Save or finish what ${one ? 'it is' : 'they are'} doing.`,
       ...shut.map(a => a.close_note),
       big && `The download is ${totalText(fetched)}. This counts against your internet quota.`,
     ].filter(Boolean).join(' ');

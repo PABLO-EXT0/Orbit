@@ -241,6 +241,7 @@ pub fn view(
         old_copy,
         remove_note,
         close_note,
+        after: None,
         system: found.is_some_and(|f| f.system),
         has_previous: !busy && found.is_some_and(|f| f.has_previous),
     }
