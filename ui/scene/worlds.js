@@ -10,16 +10,18 @@ import { MOVE, RADIUS, TURN, eul, gen } from './planets.js';
 import { MORPH, SHAPES, sample } from './shapes.js';
 
 const LOOK = `float grey=dot(gl_FragColor.rgb,vec3(.3,.59,.11));gl_FragColor.rgb=mix(vec3(grey),gl_FragColor.rgb,uSat)*uBri+vec3(1.,.86,.55)*uFlash*gl_FragColor.a;`;
-const VERTEX = `attribute vec4 aP,aM,aK,aQ,aN,aC;uniform float uSize,uBurst,uMorph,uTime;varying vec2 q;varying vec3 col;varying float sh,hi;
-${MOVE}
-${MORPH}
+// Two vertex shaders: a planet at rest, and one while it turns into what its app does. A phone's GPU drew
+// planets with rectangles missing once all the turning code ran in every planet (0.1.8), so at rest the
+// shader is the one from before it, and the longer one is used only by the planet that is playing.
+const shader = turning => `attribute vec4 aP,aM,aK${turning ? ',aQ,aN,aC' : ''};uniform float uSize,uBurst${turning ? ',uMorph,uTime' : ''};varying vec2 q;varying vec3 col;varying float sh,hi;
+${MOVE}${turning ? '\n' + MORPH : ''}
 void main(){vec3 n;int g;vec3 p=obj(aP,aM,n,g);float r=fract(sin(float(gl_InstanceID)*12.9898+1.)*43758.5453);
 p+=normalize(vec3(fract(r*91.),fract(r*37.),fract(r*53.))-.5+1e-3)*uBurst*(.3+r*1.4)*uSize;
-vec3 paint=aK.rgb;float big=aK.a;
-become(p,n,paint,big,aQ,aN,aC,G[g],uSize,uMorph,uTime,r);
+vec3 paint=aK.rgb;float big=aK.a;${turning ? '\nbecome(p,n,paint,big,aQ,aN,aC,G[g],uSize,uMorph,uTime,r);' : ''}
 vec4 mv=modelViewMatrix*vec4(p,1.);mv.xy+=position.xy*big*.08*uSize*(.85+r*.35)*length(modelMatrix[0].xyz);
 vec3 v=normalize(mat3(viewMatrix)*mat3(modelMatrix)*n);sh=.6+.56*clamp(dot(v,normalize(vec3(-.5,.8,.75))),0.,1.);hi=pow(clamp(dot(v,normalize(vec3(-.3,.55,1.))),0.,1.),22.)*.3;
 q=position.xy;col=paint;gl_Position=projectionMatrix*mv;}`;
+const REST = shader(false), TURNING = shader(true);
 const FRAGMENT = `uniform float uSat,uBri,uFlash;varying vec2 q;varying vec3 col;varying float sh,hi;
 void main(){if(dot(q,q)>1.)discard;gl_FragColor=vec4(col*sh+hi,1.);${LOOK}}`;
 
@@ -42,9 +44,11 @@ export function createWorlds(T, count = 9000) {
     const all = make => Array.from({ length: 17 }, make);
     const uniforms = { st: { value: all(() => new T.Vector4(0, 0, 1, 0)) }, B: { value: all(() => new T.Matrix3()) }, G: { value: all(() => new T.Matrix3()) },
       uSize: { value: size }, uBurst: { value: 0 }, uMorph: { value: 0 }, uTime: { value: 0 }, uSat: u.sat, uBri: u.bri, uFlash: u.flash };
-    const mesh = new T.Mesh(geo, new T.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT }));
+    const material = vertexShader => new T.ShaderMaterial({ uniforms, vertexShader, fragmentShader: FRAGMENT });
+    const rest = material(REST), turning = material(TURNING);
+    const mesh = new T.Mesh(geo, rest);
     mesh.frustumCulled = false;
-    return { mesh, uniforms };
+    return { mesh, uniforms, rest, turning };
   }
 
   // A plain round body of pieces, radius 1: your device and the depot
@@ -63,7 +67,7 @@ export function createWorlds(T, count = 9000) {
   function world(kind, tint) {
     const R = RADIUS[kind], g = new T.Group(), u = look;
     g.add(glow(tint, R * 3.4, .2));
-    const { mesh, uniforms } = pieces(gen(kind, 100, Math.round(count / 100), 0), R, u);
+    const { mesh, uniforms, rest, turning } = pieces(gen(kind, 100, Math.round(count / 100), 0), R, u);
     g.add(mesh);
     const models = SHAPES[kind] ?? [], made = [];
     let shown = -1;
@@ -82,7 +86,11 @@ export function createWorlds(T, count = 9000) {
           to.array.set(from); to.needsUpdate = true;
         }
       },
-      morph(k, time) { uniforms.uMorph.value = models.length ? k : 0; uniforms.uTime.value = time; },
+      morph(k, time) {
+        const to = models.length ? k : 0;
+        uniforms.uMorph.value = to; uniforms.uTime.value = time;
+        mesh.material = to > 0 ? turning : rest;
+      },
       spin(t, dt, e) {
         clock += dt * (1.15 + e * 1.5); if (burst < push) { burst = Math.min(push, burst + dt * 6); if (burst >= push) push = 0; }
         else { push = 0; burst = Math.max(0, burst - dt * 1.7); }
