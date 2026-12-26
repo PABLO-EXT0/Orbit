@@ -1,7 +1,7 @@
 /* Elements, the plain pages (app, Updates, Settings) and the screen that holds them. orbit.js draws the Home scene.
    Names, versions, notes and errors come from feeds, so everything is built as elements and text. Never as HTML. */
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)');
-const SVG = new Set(['svg', 'path', 'circle', 'ellipse']);
+const SVG = new Set(['svg', 'g', 'path', 'circle', 'ellipse']);
 function h(tag, props, ...children) {
   const e = SVG.has(tag) ? document.createElementNS('http://www.w3.org/2000/svg', tag) : document.createElement(tag);
   for (const [k, v] of Object.entries(props ?? {})) {
@@ -13,26 +13,33 @@ function h(tag, props, ...children) {
   return e;
 }
 
-/* Artwork and words that come with Orbit. A newer catalog can name apps that are not here. */
+/* Artwork and words that come with Orbit. A newer catalog can name apps that are not here.
+   group: which of the Map's filters shows it (GROUPS). */
 const ART = {
-  vortexmc: { what: 'Minecraft launcher', runs: 'Windows and Linux', icon: 'png', shots: ['pc'] },
-  ledger: { what: 'Alarms, routine, money, timers', runs: 'Android', icon: 'png', shots: ['phone'] },
-  cueform: { what: 'Music player with plugins', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
-  grabbit: { what: 'Video and playlist downloader', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
-  vidsize: { what: 'Video compressor', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
-  lastgig: { what: 'Internet quota watcher', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
-  sleeve: { what: 'Photos and albums', runs: 'Android', icon: 'png', shots: ['phone'] },
-  boxcar: { what: 'Send photos, videos and files', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
-  underpass: { what: 'Your own VPN', runs: 'Android and Linux', icon: 'png', shots: [] },
-  sweep: { what: 'Storage cleaner', runs: 'Android and Linux', icon: 'png', shots: [] },
-  backseat: { what: 'Your phone as a remote for the laptop', runs: 'Android and Linux', icon: 'png', shots: [] },
+  vortexmc: { group: 1, what: 'Minecraft launcher', runs: 'Windows and Linux', icon: 'png', shots: ['pc'] },
+  ledger: { group: 2, what: 'Alarms, routine, money, timers', runs: 'Android', icon: 'png', shots: ['phone'] },
+  cueform: { group: 1, what: 'Music player with plugins', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
+  grabbit: { group: 1, what: 'Video and playlist downloader', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
+  vidsize: { group: 1, what: 'Video compressor', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
+  lastgig: { group: 3, what: 'Internet quota watcher', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
+  sleeve: { group: 2, what: 'Photos and albums', runs: 'Android', icon: 'png', shots: ['phone'] },
+  boxcar: { group: 3, what: 'Send photos, videos and files', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
+  underpass: { group: 3, what: 'Your own VPN', runs: 'Android and Linux', icon: 'png', shots: [] },
+  sweep: { group: 4, what: 'Storage cleaner', runs: 'Android and Linux', icon: 'png', shots: [] },
+  backseat: { group: 3, what: 'Your phone as a remote for the laptop', runs: 'Android and Linux', icon: 'png', shots: [] },
 };
 const art = id => Object.hasOwn(ART, id) ? ART[id] : null;
+const GROUPS = [['all', 'All apps'], ['play', 'Play & media'], ['sun', 'Everyday'], ['wifi', 'Connections'], ['system', 'System']];
+/* The apps one filter shows, Orbit itself among System. null: all of them. */
+const inGroup = (apps, group) => !group ? null : [...(group === 4 ? ['orbit'] : []), ...apps.filter(a => art(a.id)?.group === group).map(a => a.id)];
 const planet = (app, size) => h('span', { class: 'planet art', style: { '--c': cleanColor(app.color), ...(size && { width: size + 'px', height: size + 'px' }) } });
 const icon = (app, n = 44) => art(app.id) ? h('img', { class: 'icon', src: `img/icon-${app.id}.${art(app.id).icon}`, width: n, height: n, alt: '' }) : planet(app, n);
 
 const G = { // small line icons
-  home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', updates: 'M12 4v11m-5-5 5 5 5-5M5 20h14', refresh: 'M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5', settings: 'M4 7h9m5 0h2M4 17h3m5 0h8M15.5 4.5v5M9.500 14.500v5', back: 'M14 5l-7 7 7 7M8 12h12', bin: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13' };
+  home: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M3 16c3 2 17-5 19-9M12 12h.01',
+  search: 'M17 10.500a6.500 6.500 0 1 1-13 0 6.500 6.500 0 0 1 13 0m-1.500 5L21 21', pause: 'M9 6v12M15 6v12', play: 'M8 5l11 7-11 7Z',
+  all: 'M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z', sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.500 1.500m11 11L19 19M19 5l-1.500 1.500m-11 11L5 19',
+  wifi: 'M3 8.500a15 15 0 0 1 18 0M6 12a10 10 0 0 1 12 0m-9 3.500a5 5 0 0 1 6 0M12 19h.01', system: 'M8 6h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2M10 10h4v4h-4zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3', updates: 'M12 4v11m-5-5 5 5 5-5M5 20h14', refresh: 'M20 11a8 8 0 0 0-14-4L4 9m0-5v5h5M4 13a8 8 0 0 0 14 4l2-2m0 5v-5h-5', settings: 'M4 7h9m5 0h2M4 17h3m5 0h8M15.5 4.5v5M9.500 14.500v5', back: 'M14 5l-7 7 7 7M8 12h12', bin: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13' };
 const stroke = (d, size, width = 2) => h('svg', { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, h('path', { d }));
 
 /* ---------- buttons ---------- */
@@ -73,6 +80,10 @@ function setChecking(b, on) {
   b.setAttribute('aria-disabled', String(on)); b.setAttribute('aria-busy', String(on));
   b.setAttribute('aria-label', on ? 'Checking for new versions' : 'Refresh: get the newest versions');
 }
+const brand = () => h('div', { class: 'brand' }, h('svg', { viewBox: '0 0 48 44', fill: 'none', 'aria-hidden': 'true' },
+  h('g', { transform: 'rotate(-29 23 23)' }, h('path', { d: 'M7.500 22a15.600 15.600 0 1 1 31 0q-15.500 6-31 0m1 5q14.500 4 29 0C31 42.600 15 42.600 8.500 27Z', fill: 'currentColor' }),
+    h('path', { d: 'M38 17c15 2 7 11-15 11S-7 19 8 17', stroke: 'currentColor', 'stroke-width': 2.1, 'stroke-linecap': 'round' })),
+  h('path', { d: 'M39 0q.7 6.400 7 7-6.300.8-7 7-.6-6.200-7-7 6.400-.6 7-7Z', fill: 'currentColor' })), h('b', null, 'Orbit'));
 function refreshButton() {
   return h('button', { class: 'refresh', 'data-do': 'check' }, stroke(G.refresh, 22));
 }
@@ -163,32 +174,75 @@ const focusKey = e => e?.dataset && [e.dataset.do ?? '', e.dataset.id ?? '', e.d
 
 class Screen {
   constructor(el, backend) {
-    Object.assign(this, { el, backend, snap: null, progress: {}, history: {}, checking: false, tab: 'home', app: null, pick: 0, layout: 'pc', closing: new Set(), self: null });
+    Object.assign(this, { el, backend, snap: null, progress: {}, history: {}, checking: false, tab: 'home', app: null, group: 0, pick: 0, layout: 'pc', closing: new Set(), self: null, calm: false });
+    try { this.calm = localStorage.getItem('orbit.calm') === '1'; } catch { /* nothing is kept here */ }
     el.className = 'screen pc orbit fill'; el.dataset.view = 'home';
+    const dust = h('canvas', { class: 'dust' }), twinkle = h('div', { class: 'twinkle' });
     el.append(
-      this.scene = h('div', { class: 'scene' }),
+      this.scene = h('div', { class: 'scene' }, dust, twinkle),
+      this.header = h('header', { class: 'top' }, brand(),
+        this.nav = h('nav', { 'aria-label': 'Orbit' }, ['home', 'updates', 'settings'].map(t =>
+          h('button', { 'data-do': 'tab', 'data-tab': t }, stroke(G[t], 18), h('span', null, t === 'home' ? 'Map' : t[0].toUpperCase() + t.slice(1)), h('i', { class: 'badge' })))),
+        h('div', { class: 'tools' },
+          h('button', { class: 'round find', 'data-do': 'search', 'aria-label': 'Search apps', title: 'Search apps (/)' }, stroke(G.search, 21)),
+          this.refresh = refreshButton(),
+          this.acts = h('div', { class: 'acts' }))),
       this.hud = h('div', { class: 'hud' }),
-      this.refresh = refreshButton(),
+      this.footer = h('footer', { class: 'bottom' },
+        this.filters = h('div', { class: 'filters', role: 'group', 'aria-label': 'Filter by category' }, GROUPS.map(([g, label], i) =>
+          h('button', { 'data-do': 'group', 'data-g': i }, stroke(G[g], 17, 1.75), h('span', null, label)))),
+        this.still = h('button', { class: 'round motion', 'data-do': 'calm', 'aria-label': 'Motion' })),
       this.panel = h('main', { class: 'panel', tabindex: -1 }),
-      this.nav = h('nav', { 'aria-label': 'Orbit' }, ['home', 'updates', 'settings'].map(t =>
-        h('button', { 'data-do': 'tab', 'data-tab': t }, stroke(G[t], 22), h('span', null, t[0].toUpperCase() + t.slice(1)), h('i', { class: 'badge' })))),
       this.back = h('button', { class: 'back', 'data-do': 'back', 'aria-label': 'Back' }, stroke(G.back, 22)),
       this.sheet = h('div', { class: 'sheet', hidden: true }),
       this.launch = h('div', { class: 'sheet launch', hidden: true }),
       this.toast = h('div', { class: 'toast', role: 'status' }));
     this.refresh.hidden = true;
+    Chart.sky(el, dust, twinkle);
+    this.motion();
     el.onclick = e => { const b = e.target.closest('[data-do]'); if (b && !this.dragged) this.do(b.dataset.do, b.dataset); this.dragged = false; };
     el.onchange = e => { const key = e.target.dataset.set; if (key) this.send('set_setting', { key, value: e.target.checked }).then(ok => ok || this.sync()); };
     document.addEventListener('keydown', e => {
-      if (e.key !== 'Escape' || !this.snap) return;
+      if (!this.snap) return;
+      if (!this.self && this.sheet.hidden && (e.key === '/' || (e.key === 'k' && (e.ctrlKey || e.metaKey)))) { e.preventDefault(); this.search(); return; }
+      if (e.key !== 'Escape') return;
       if (!this.self) this.stepBack(); else if (this.self.error) this.hideSelf();
     });
     addEventListener('popstate', e => this.popped(e.state?.orbit ?? 0));
   }
   /* Android's Back button walks the web view's history, and leaves Orbit when there is none. So there is one
      history entry for each step away from Home: a tab, an app's page, a question. */
-  depth() { return (this.tab !== 'home') + !!this.app + !this.sheet.hidden; }
-  stepBack() { if (!this.sheet.hidden) this.close(); else if (this.app || this.tab !== 'home') this.do('back', {}); }
+  depth() { return (this.tab !== 'home') + !!this.app + !this.sheet.hidden + (this.group > 0); }
+  stepBack() { if (!this.sheet.hidden) this.close(); else if (this.app || this.tab !== 'home') this.do('back', {}); else if (this.group) this.do('group', { g: 0 }); }
+  /* The part of the window the Map has: under the header (on a phone, under the headline) and above the filters */
+  chartRect() {
+    const W = this.el.clientWidth, top = this.layout === 'pc' ? this.header.offsetHeight : this.hud.offsetTop + this.hud.offsetHeight + 6;
+    const h = Math.max(200, this.footer.offsetTop - top), w = Math.min(W, h * 2.6);
+    return { x: (W - w) / 2, y: top, w, h };
+  }
+  motion() {
+    this.el.classList.toggle('calm', this.calm);
+    this.still.setAttribute('aria-pressed', String(!this.calm)); this.still.title = this.calm ? 'Start the motion' : 'Pause the motion';
+    this.still.replaceChildren(stroke(this.calm ? G.play : G.pause, 18));
+  }
+  /* Find an app by its name or by what it does */
+  search() {
+    if (!this.snap || !this.sheet.hidden || this.self) return;
+    this.opener = focusKey(document.activeElement);
+    const field = h('input', { type: 'search', placeholder: 'Find an app', 'aria-label': 'Search apps by name or purpose', autocomplete: 'off', spellcheck: 'false' });
+    const results = h('div', { class: 'results' });
+    const show = () => {
+      const q = field.value.trim().toLowerCase();
+      const found = this.snap.apps.filter(a => [a.name, art(a.id)?.what, GROUPS[art(a.id)?.group]?.[1]].join(' ').toLowerCase().includes(q));
+      results.replaceChildren(...(found.length ? found.map(a => h('button', { 'data-do': 'found', 'data-id': a.id }, icon(a, 40), h('b', null, a.name), h('span', null, art(a.id)?.what))) : [h('p', null, 'No app matches that. Try “music” or “files”.')]));
+    };
+    field.oninput = show;
+    field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); results.querySelector('button')?.click(); } };
+    this.sheet.replaceChildren(h('div', { class: 'card finder', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search apps' },
+      h('div', { class: 'finder-top' }, field, h('button', { class: 'act soft', 'data-do': 'no' }, 'Close')), results));
+    show();
+    this.sheet.hidden = false; this.sheet.classList.add('search'); this.yes = null; this.behind(true); this.trail(); field.focus({ preventScroll: true });
+  }
   trail() { // make the history as deep as the screen
     if (this.moving) return;
     const want = this.depth(), at = history.state?.orbit ?? 0;
@@ -220,13 +274,13 @@ class Screen {
     try { const snap = await this.backend.call('snapshot'); if (!overtaken()) this.update(snap); }
     catch {
       this.hud.replaceChildren(h('h1', null, 'Orbit could not start'), h('p', null, 'The app list could not be read.'), h('button', { class: 'act', 'data-do': 'retry' }, 'Try again'));
-      this.nav.hidden = true;
+      this.nav.hidden = true; this.footer.hidden = true;
     }
   }
   update(snap) {
     const before = this.snap, done = [];
     if (!before) this.welcome(snap.orbit_version);
-    this.snap = snap; this.nav.hidden = false; this.refresh.hidden = false;
+    this.snap = snap; this.nav.hidden = false; this.refresh.hidden = false; this.footer.hidden = false;
     for (const id in this.progress) {
       const app = snap.apps.find(a => a.id === id);
       if (id === 'orbit' || app?.status === 'busy') continue;
@@ -278,7 +332,12 @@ class Screen {
     const [title, text] = headline(snap, this.progress), n = wants(this.snap).length;
     const asking = Home.asking(); // the living worlds are still being handed their answers
     const own = snap.orbit_update && snap.online ? h('button', { class: 'act soft', 'data-do': 'self' }, 'Update Orbit') : null;
-    this.hud.replaceChildren(...(asking ? [h('h1', null, 'Checking'), h('p', { role: 'status' }, asking)] : [h('h1', null, title), h('p', { 'data-head': true }, text), h('div', { class: 'hud-act' }, allButton(this), own)]));
+    this.hud.replaceChildren(...(asking ? [h('h1', null, 'Checking'), h('p', { role: 'status' }, asking)] : [h('h1', null, title), h('p', { 'data-head': true }, text)]));
+    this.acts.replaceChildren(...(asking ? [] : [allButton(this), own].filter(Boolean)));
+    el.dataset.group = this.group;
+    for (const b of this.filters.children) b.setAttribute('aria-pressed', String(+b.dataset.g === this.group));
+    this.footer.inert = view !== 'home' || !this.sheet.hidden || !!this.self;
+    this.header.inert = !this.sheet.hidden || !!this.self;
     for (const b of this.nav.children) {
       b.setAttribute('aria-current', !app && b.dataset.tab === tab ? 'page' : 'false');
       if (b.dataset.tab === 'updates') b.querySelector('.badge').textContent = n || '';
@@ -330,9 +389,9 @@ class Screen {
       h('h3', null, title), h('p', null, text), h('div', null, cancel, h('button', { class: 'act ' + cls, 'data-do': 'yes' }, yes))));
     this.sheet.hidden = false; this.yes = run; this.behind(true); this.trail(); cancel.focus({ preventScroll: true });
   }
-  behind(inert) { for (const e of [this.scene, this.hud, this.refresh, this.panel, this.nav, this.back]) e.inert = inert; }
+  behind(inert) { for (const e of [this.scene, this.header, this.hud, this.footer, this.refresh, this.panel, this.back]) e.inert = inert; }
   close() {
-    this.sheet.hidden = true; this.yes = null; this.behind(false); this.sync();
+    this.sheet.hidden = true; this.sheet.classList.remove('search'); this.yes = null; this.behind(false); this.sync();
     [...this.el.querySelectorAll('button')].find(b => focusKey(b) === this.opener && !b.closest('[inert]'))?.focus({ preventScroll: true });
   }
   /* Asks first when an app is open and has to be closed, and before a big download (a size that is not known
@@ -411,6 +470,13 @@ class Screen {
       [...this.el.querySelectorAll(from)].find(e => !e.closest('[inert]'))?.focus({ preventScroll: true });
     }
     else if (k === 'pick') { this.pick = +v.k; this.sync(); }
+    else if (k === 'group') { this.group = +v.g; this.sync(); }
+    else if (k === 'calm') {
+      this.calm = !this.calm; this.motion();
+      try { localStorage.setItem('orbit.calm', this.calm ? '1' : '0'); } catch { /* nothing is kept here */ }
+    }
+    else if (k === 'search') this.search();
+    else if (k === 'found') { this.close(); this.app = null; this.do('app', { id }); }
     else if (k === 'open') this.send('open', { id }).then(ok => ok && this.say(`Opening ${app.name}.`));
     else if (k === 'install') this.download([app], `${app.status === 'absent' ? 'Install' : 'Update'} ${app.name}?`, close => this.send('install', { id, close }));
     else if (k === 'all') this.download(wants(this.snap), 'Update everything?', close => this.send('update_all', { close }));

@@ -25,7 +25,7 @@ export function windup(k) {
     move(p) { const a = ang(p), d = Math.atan2(Math.sin(a - a0), Math.cos(a - a0)); a0 = a; wind(d); },
     up(moved) { holding = false; if (moved && charge > .3) k.refresh(); },
     frame(dt, t) {
-      const show = sun.show ?? 1; g.visible = show > .02; g.position.copy(sun.g.position).setZ(sun.g.position.z - 2); g.scale.setScalar(sun.r * Math.max(.001, show));
+      const show = sun.show ?? 1; g.visible = show > .02 && (holding || st.busy || charge > 0); g.position.copy(sun.g.position).setZ(sun.g.position.z - 2); g.scale.setScalar(sun.r * Math.max(.001, show));
       if (!holding && !st.busy && charge > 0) { const d = Math.min(charge, dt * 2.2); charge -= d; angle -= d * TAU * 1.1; st.squeezeTo = 1 - .17 * charge; }
       if (!st.busy && !holding) dial.rotation.z = -angle + Math.sin(t * 1.4) * .05; else dial.rotation.z = -angle; light();
       if (charge > .5 && speed < 1) for (const w of W.values()) { w.vel.x += (Math.random() - .5) * 70 * charge; w.vel.y += (Math.random() - .5) * 70 * charge; }

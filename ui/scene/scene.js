@@ -30,22 +30,13 @@ function createHome(root, hooks) {
   const key = new T.DirectionalLight(0xffffff, 3.1), rim = new T.DirectionalLight(0xc9ccff, 1.4);
   key.position.set(-6, 7, 6); rim.position.set(7, -3, -5);
   scene.add(new T.HemisphereLight(0xffffff, 0x3a3d4c, 1.3), key, rim);
-  const { worlds, glow, plain, ball: pieceBall } = createWorlds(T, Math.min(innerWidth, innerHeight) < 600 ? 6000 : 9000);
+  const { worlds, glow, plain } = createWorlds(T, Math.min(innerWidth, innerHeight) < 600 ? 6000 : 9000);
 
-  /* ---------- your device, in the middle */
-  const sun = { g: new T.Group(), off: V(), vel: V(), sq: 0, sv: 0, r: 50, at: V() };
-  {
-    // a plain ball of pieces behind the face
-    const ball = pieceBall('#f3efe9', 1400);
-    const cv = document.createElement('canvas'); cv.width = cv.height = 320; sun.cv = cv; sun.tex = new T.CanvasTexture(cv); sun.tex.colorSpace = T.SRGBColorSpace;
-    const face = new T.Mesh(new T.PlaneGeometry(1.75, 1.75), new T.MeshBasicMaterial({ map: sun.tex, transparent: true, depthWrite: false })); face.position.z = 1.02;
-    const g = glow('#f3efe9', 5, .22); sun.g.add(g, ball, face); scene.add(sun.g);
-  }
-  function drawDevice(device) {
-    const c = sun.cv.getContext('2d', { willReadFrequently: true }); c.clearRect(0, 0, 320, 320); c.strokeStyle = c.fillStyle = '#14161c'; c.lineCap = c.lineJoin = 'round';
-    c.save(); c.translate(160 - 60, 50); c.scale(5, 5); c.lineWidth = 1.8; c.stroke(new Path2D(device === 'pc' ? 'M5 5h14v10H5zM2.500 19h19' : 'M8 3h8v18H8zM11 18h2')); c.restore();
-    c.font = '700 44px "Instrument Sans",system-ui,sans-serif'; c.textAlign = 'center'; c.fillText(device === 'pc' ? 'This PC' : 'This phone', 160, 220); sun.tex.needsUpdate = true;
-  }
+  /* ---------- Orbit's own golden planet, in the middle. sun.r is the circle the wind-up's ring is built round */
+  const SUN = .74; // that circle, as a share of the planet's place on the map
+  const sun = { g: new T.Group(), off: V(), vel: V(), sq: 0, sv: 0, r: 50, at: V(), t: 0 };
+  const star = worlds.orbit;
+  star.g.scale.setScalar(1 / (SUN * star.r)); sun.g.add(star.g); scene.add(sun.g);
 
   /* ---------- GitHub: a depot moon where the new versions wait */
   const moon = { g: new T.Group(), at: V(), r: 26, sq: 0, sv: 0, shake: 0 };
@@ -75,37 +66,35 @@ function createHome(root, hooks) {
   function burst(p, colors, n, speed, size = 6) { for (let i = 0; i < n; i++) spark(p, any(speed * (.4 + Math.random() * .8)), colors[i % colors.length], size * (.6 + Math.random() * .8), .5 + Math.random() * .6, -180); }
   const puff = (p, n = 5, c = '#dfeeea') => { for (let i = 0; i < n; i++) spark(p, any(34).add(V(0, 8, 0)), c, 7, .6 + Math.random() * .5, 12, 1); };
 
-  /* ---------- where everything goes. Drawn at 390x800 and 1180x730, fitted to any window */
+  /* ---------- where everything goes: the Map (map.js), put into the scene's own coordinates */
   function measure() {
     const w = s.el.clientWidth, h = s.el.clientHeight, pc = s.layout === 'pc'; if (!w || !h) return;
-    const [top, bottom] = room();
-    // The ring is a circle seen at a slant. On a tall phone it leans, so it uses the height without looking stretched.
-    const narrow = pc && w < 1000, box = pc ? { l: narrow ? 220 : 285, r: w - 24, t: 34, b: h - 26 } : { l: 0, r: w, t: top, b: bottom }, a0 = pc ? 330 : 238, b0 = pc ? 200 : 138, R0 = pc ? 78 : 53, grow = 1.07;
-    const bw = box.r - box.l, bh = box.b - box.t, label = 46; let phi, ey, u = 0;
-    for (const deg of pc ? [9] : [-63, -54, -45, -36, -27]) { // the slant that lets the worlds be biggest: steep on tall phones, flatter on short ones
-      const p = deg * Math.PI / 180, x = Math.hypot(a0 * Math.cos(p), b0 * Math.sin(p)) * grow, y = Math.hypot(a0 * Math.sin(p), b0 * Math.cos(p)) * grow, fit = clamp(Math.min(bw / (2 * x + 2 * R0 * .98), (bh - label) / (2 * y + 2 * R0 * .9)), .4, 1.7);
-      if (fit > u * 1.02) { u = fit; phi = p; ey = y; }
-    }
-    const left = bh - label - u * (2 * ey + 2 * R0 * .9), c = Math.cos(phi), n = Math.sin(phi);
-    L = { w, h, pc, a: a0 * u, b: b0 * u, R: R0 * u, c, n, cx: (box.l + box.r) / 2 - w / 2, cy: h / 2 - (box.t + left / 2 + u * (ey + R0 * .9)), D: h / 2 / HALF,
-      spin: pc ? .05 : .06, focus: pc ? V(w * .288 - w / 2, h * .034, 60) : V(0, h / 2 - Math.min(172, h * .215), 60), focusR: pc ? Math.min(w * .19, h * .33) : Math.min(w * .32, 122, h * .15), floor: h - s.nav.offsetHeight, room: room().join() };
-    measureRing(); sun.r = L.R * (pc ? .72 : .82); sun.at.set(L.cx, L.cy, 0);
-    moon.r = pc ? clamp(30 * u, 22, 38) : 25; moon.at.set(w / 2 - (pc ? 92 : 68), h / 2 - (pc ? 80 : 70), 0);
+    const box = s.chartRect(), ids = s.snap.apps.map(a => a.id), plan = Chart.plan(box.w, box.h, ids, inGroup(s.snap.apps, s.group));
+    L = { w, h, pc, plan, box, cx: box.x + plan.cx - w / 2, cy: h / 2 - (box.y + plan.cy), rx: plan.rx, b: plan.ry, shear: plan.shear,
+      R: plan.scale * (plan.tall ? 42 : 58), D: h / 2 / HALF, spin: 0,
+      focus: pc ? V(w * .288 - w / 2, h * .034, 60) : V(0, h / 2 - Math.min(172, h * .215), 60), focusR: pc ? Math.min(w * .19, h * .33) : Math.min(w * .32, 122, h * .15),
+      floor: s.footer.offsetTop, key: placesKey() };
+    // a planet's place, measured from the middle of the map
+    for (const [id, w] of W) { const spot = plan.spots.get(id); if (spot) w.to = { x: spot.x - plan.cx, y: spot.y - plan.cy, r: spot.r, drop: spot.drop }; w.shown_here = !!spot; w.el.classList.toggle('out', !spot); }
+    core = plan.core && { x: plan.core.x - plan.cx, y: plan.core.y - plan.cy, r: plan.core.r, drop: plan.core.drop };
+    if (core) { core_to = core; sun.r = core.r * SUN; sun.at.set(L.cx + core.x, L.cy - core.y, 0); }
+    moon.r = pc ? clamp(30 * plan.scale, 20, 34) : 20; moon.at.set(w / 2 - (pc ? 80 : 44), h / 2 - box.y - (pc ? 56 : 34), 0);
     cam.aspect = w / h; cam.position.z = L.D; cam.near = L.D - 1500; cam.far = L.D + 1500; cam.updateProjectionMatrix(); gl.setPixelRatio(ratio); gl.setSize(w, h, false);
-    const svg = root.querySelector('.rings'); svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    svg.querySelectorAll('ellipse').forEach((e, i) => { const f = i ? 1.07 : .93; e.setAttribute('rx', L.a * f); e.setAttribute('ry', L.b * f); e.setAttribute('transform', `translate(${w / 2 + L.cx} ${h / 2 - L.cy}) rotate(${-phi * 180 / Math.PI})`); });
+    const svg = root.querySelector('.rings'); svg.setAttribute('viewBox', `0 0 ${w} ${h}`); Chart.draw(svg, plan, box.x, box.y);
     const hub = root.querySelector('.moon'); hub.style.transform = `translate(${w / 2 + moon.at.x}px,${h / 2 - moon.at.y}px)`; hub.style.setProperty('--m', moon.r + 'px');
     mode?.fit?.();
   }
-  // What the phone ring may use: below the headline and the refresh moon, above the tabs. All grow with the text.
-  const room = () => s.layout === 'pc' ? [0, 0] : [Math.max(136, s.hud.offsetTop + s.hud.offsetHeight + 8), s.el.clientHeight - s.nav.offsetHeight - 4];
-  // A place on the ring. sin(angle) > 0 is the near side
-  // Equal steps along the ring, so worlds don't bunch up at its narrow ends
-  let even = [];
-  function measureRing() { const n = 180, at = [0]; for (let i = 1; i <= n; i++) { const p = (i - 1) / n * TAU, q = i / n * TAU; at.push(at[i - 1] + Math.hypot((Math.cos(q) - Math.cos(p)) * L.a, (Math.sin(q) - Math.sin(p)) * L.b)); } even = []; for (let i = 0, j = 0; i <= n; i++) { const want = i / n * at[n]; while (j < n - 1 && at[j + 1] < want) j++; even.push((j + (want - at[j]) / (at[j + 1] - at[j])) / n * TAU); } }
-  const spread = an => { const k = ((an / TAU) % 1 + 1) % 1 * 180, i = Math.floor(k); return lerp(even[i], even[i + 1] ?? TAU, k - i); };
-  const onRing = (an, f, to = V()) => { const x = Math.cos(an) * L.a * f, y = -Math.sin(an) * L.b * f; return to.set(L.cx + x * L.c - y * L.n, L.cy + x * L.n + y * L.c, Math.sin(an) * L.b * .9 * f); };
-  const ringAngle = p => { const x = p.x - L.cx, y = p.y - L.cy; return Math.atan2(-(-x * L.n + y * L.c) / L.b, (x * L.c + y * L.n) / L.a); };
+  let core = null, core_to = null;
+  // everything the places depend on
+  const placesKey = () => { const b = s.chartRect(); return [s.layout, s.group, b.x, b.y, b.w, b.h, s.snap.apps.length].join(); };
+  /* A place on the turned map: a planet keeps its spot, and winding turns it round the middle. x right, y down
+     from the middle; the answer is in the scene's coordinates. Only a turned planet comes forward or back. */
+  const onMap = (x, y, turn, squeeze, to = V()) => {
+    const u = x / L.rx, v = (y - L.shear * x) / L.b, a = Math.atan2(v, u) + turn, f = Math.hypot(u, v) * squeeze, nx = L.rx * f * Math.cos(a);
+    return to.set(L.cx + nx, L.cy - (L.b * f * Math.sin(a) + L.shear * nx), Math.sin(a) * L.b * .5 * f * Math.min(1, Math.abs(turn - home_turn())));
+  };
+  const home_turn = () => Math.round(st.turn / TAU) * TAU;
+  const ringAngle = p => Math.atan2(-(p.y - L.cy) / L.b, (p.x - L.cx) / L.rx);
 
   /* ---------- small clockwork: runs that can be dropped half way when the version or device changes */
   const jobs = new Set();
@@ -136,7 +125,7 @@ function createHome(root, hooks) {
     return { g, r: 2.3, look, shapes: 0, next() { }, morph() { }, poke() { }, spin() { m.color.copy(base).multiplyScalar(look.bri.value + look.flash.value); } };
   }
   function mountWorld(app) {
-    const el = h('button', { class: 'w', 'data-do': 'app', 'data-id': app.id }, h('i', { class: 'hit' }),
+    const el = h('button', { class: 'w', 'data-do': 'app', 'data-id': app.id }, h('i', { class: 'hit' }), h('i', { class: 'dash' }),
       h('svg', { viewBox: '0 0 36 36', 'aria-hidden': 'true' }, h('circle', { cx: 18, cy: 18, r: 17 }), h('circle', { class: 'go', 'data-p': app.id, cx: 18, cy: 18, r: 17, pathLength: 100 })),
       h('span', { class: 'tag' }, h('b', null, app.name), h('span')));
     root.append(el); const o = Object.hasOwn(worlds, app.id) ? worlds[app.id] : ball(cleanColor(app.color)), g = new T.Group(); g.add(o.g); scene.add(g);
@@ -144,13 +133,13 @@ function createHome(root, hooks) {
     el.onpointerenter = e => { if (e.pointerType === 'mouse') st.hover = app.id; }; el.onpointerleave = () => { if (st.hover === app.id) st.hover = null; };
     const w = { app, el, o, g, pos: V(), off: V(), vel: V(), sq: 0, sv: 0, t: Math.random() * 20, tt: 9, power: 1, out: null, foc: 0, show: 1, spin: 0, was: app.status, roll: 0, morph: 0, shown: 0, peek: 0 };
     for (const part of el.querySelector('.tag').children) sizes.observe(part, { box: 'border-box' });
-    W.set(app.id, w); crates.get(app.id) ?? crate(app.id, cleanColor(app.color)); return w;
+    el.style.setProperty('--c', cleanColor(app.color));
+    W.set(app.id, w); crates.get(app.id) ?? crate(app.id, cleanColor(app.color)); if (L) L.key = ''; return w;
   }
   /* ---------- called by the screen whenever something changed */
   function sync(screen) {
     if (!s) mount(screen);
     const { apps, device } = s.snap, view = s.el.dataset.view, checking = s.isChecking();
-    if (st.device !== device) { st.device = device; drawDevice(device); document.fonts?.ready.then(() => drawDevice(st.device)); }
     for (const app of apps) if (!W.has(app.id)) mountWorld(app);
     for (const [id, w] of W) if (!apps.some(a => a.id === id)) { w.el.remove(); scene.remove(w.g); W.delete(id); crates.get(id).g.removeFromParent(); crates.delete(id); }
     // leaving Home drops the animation; the check itself goes on
@@ -162,23 +151,24 @@ function createHome(root, hooks) {
       const waiting = act && !act.done.has(app.id) && app.status !== 'none' && app.status !== 'busy';
       const text = waiting ? 'Checking' : w.note ?? line(app, device, s.progress[app.id]), tag = w.el.querySelector('.tag > span');
       const keep = [...w.el.classList].filter(c => c === 'seen' || c === 'fresh');
-      w.el.className = `w ${app.status} ${s.app === app.id ? 'me' : ''} ${waiting ? 'wait' : ''} ${keep.join(' ')}`;
+      w.el.className = `w ${app.status} ${s.app === app.id ? 'me' : ''} ${waiting ? 'wait' : ''} ${w.shown_here === false ? 'out' : ''} ${keep.join(' ')}`;
       w.el.querySelector('.tag > b').textContent = app.name; tag.textContent = text;
       if (app.status === 'busy') tag.dataset.pt = app.id; else delete tag.dataset.pt;
       w.el.setAttribute('aria-label', `${app.name}, ${text}`); w.el.inert = view !== 'home' && s.app !== app.id;
       if (w.was === 'busy' && app.status === 'ok') { w.el.classList.remove('fresh'); arrive(app.id, true); }
       w.was = app.status;
     }
-    root.querySelectorAll('.moon,.core').forEach(b => { b.inert = view !== 'home'; });
+    const middle = root.querySelector('.core');
+    centre(s, middle); middle.inert = view !== 'home';
     s.el.classList.toggle('asking', !!act || checking);
     if (!L) { measure(); if (checking && view === 'home') sync(screen); }
-    else if (!st.busy && room().join() !== L.room) measure();
+    else if (placesKey() !== L.key) measure();
   }
   function mount(screen) {
     s = screen;
-    root.replaceChildren(h('svg', { class: 'rings' }, h('ellipse'), h('ellipse', { class: 'far' })), canvas,
-      h('button', { class: 'moon', 'data-do': 'check' }, h('i'), h('span', null, stroke('M20 11a8 8 0 1 0-2.300 6.200M20 5v6h-6', 17, 2.4), h('b', null, 'Refresh'))),
-      h('button', { class: 'core', 'data-do': 'check', tabindex: -1, 'aria-hidden': 'true' }));
+    root.replaceChildren(h('svg', { class: 'rings' }), canvas,
+      h('div', { class: 'moon', 'aria-hidden': 'true' }),
+      h('button', { class: 'core', 'data-do': 'check' }, h('i', { class: 'hit' }), h('span', { class: 'tag' }, h('b', null, 'Orbit'), h('span'))));
     watch = new ResizeObserver(() => { if (s.el.classList.contains('live')) measure(); }); watch.observe(s.el);
     root.addEventListener('pointerdown', down);
     root.addEventListener('contextmenu', e => e.preventDefault()); // a held finger plays the planet, no menu
@@ -204,8 +194,8 @@ function createHome(root, hooks) {
     // on an app's page a tap on its planet plays it for a few seconds
     if (touched && s.app === touched.app.id) touched.peek = st.clock + 4;
     else if (touched && !s.app) holding = setTimeout(() => { if (grip && !grip.moved) { st.held = touched.app.id; held = true; } }, HOLD);
-    if (e.button || s.app || s.tab !== 'home') return; const p = point(e), w = e.target.closest('.w'), kind = e.target.closest('.core') ? 'sun' : w ? 'world' : e.target.closest('.moon') ? 'moon' : 'space';
-    s.dragged = false; grip = { kind, id: w?.dataset.id, from: p, p, moved: false, a: ringAngle(p), own: !!mode?.down?.(kind, p, w?.dataset.id) };
+    if (e.button || s.app || s.tab !== 'home') return; const p = point(e), w = e.target.closest('.w'), kind = e.target.closest('.core') ? 'sun' : w ? 'world' : 'space';
+    s.dragged = false; grip = { kind, id: w?.dataset.id, from: p, p, moved: false, a: ringAngle(p), own: !!core && !!mode?.down?.(kind, p, w?.dataset.id) };
   }
   function move(e) {
     if (!grip) return; const p = point(e); if (!grip.moved && p.distanceTo(grip.from) > 7) { grip.moved = s.dragged = true; grip.a = ringAngle(p); clearTimeout(holding); st.held = null; }
@@ -237,13 +227,15 @@ function createHome(root, hooks) {
   function step(dt) {
     st.clock += dt; const home = s.el.dataset.view === 'home', t = st.clock;
     for (const j of [...jobs]) { if (j.mine !== epoch) { jobs.delete(j); continue; } j.t += dt; const k = clamp(j.t / j.sec); j.f?.(k, dt); if (k >= 1) { jobs.delete(j); j.done(); } }
-    // the ring
-    const rest = st.hold || st.hover || grip || !home || root.querySelector('.w:focus-visible') ? 0 : L.spin; if (st.drive != null) st.tv = st.drive; else if (!grip?.moved) st.tv += (rest - st.tv) * Math.min(1, dt * (Math.abs(st.tv) > .5 ? 1.5 : 4)); if (!grip?.moved || grip.own) st.turn += st.tv * dt;
+    // the map stays put: after a spin or a wind-up it settles back to every planet's own place
+    if (st.drive != null) st.tv = st.drive; else if (!grip?.moved) st.tv *= Math.exp(-dt * 2.2);
+    if (!grip?.moved || grip.own) st.turn += st.tv * dt;
+    if (st.drive == null && !grip && Math.abs(st.tv) < .6) st.turn += (home_turn() - st.turn) * Math.min(1, dt * 3);
     st.squeeze += (st.squeezeTo - st.squeeze) * Math.min(1, dt * 9);
     // While nobody touches anything the worlds take turns waking up, as on the website: a world only
     // speeds up and settles again. Its pieces are never thrown apart here, which reads as a twitch.
     const up = [...W.values()].filter(w => w.app.status !== 'none' && w.app.status !== 'absent');
-    st.rested = home && !st.busy && !st.hover && !grip ? st.rested + dt : 0;
+    st.rested = home && !st.busy && !st.hover && !grip && !s.calm ? st.rested + dt : 0;
     const q = (st.rested - 3.4) / 2.6, turn = q > 0 && q % 1 < .62 ? up[Math.floor(q) * 3 % up.length] : null;
     mode?.frame?.(dt, t);
     const stale = [...W.values()].filter(w => w.note && t > w.until); if (stale.length) { stale.forEach(w => { w.note = null; }); s.sync(); }
@@ -251,11 +243,13 @@ function createHome(root, hooks) {
     apps.forEach((a, i) => {
       const w = W.get(a.id), asleep = a.status === 'none' || a.status === 'absent', p = a.status === 'busy' ? fraction(s.progress[a.id]) : 0, first = a.status === 'busy' && a.installed == null;
       const far = asleep ? 1 : first ? 1 - p : 0; w.out = w.out == null ? far : w.out + (far - w.out) * Math.min(1, dt * 4);
-      const me = s.app === a.id; w.foc += ((me ? 1 : 0) - w.foc) * Math.min(1, dt * 6); w.show += ((home || me ? 1 : 0) - w.show) * Math.min(1, dt * 7);
-      const an = spread(st.turn + slot(i, apps.length) * TAU / apps.length), near = (Math.sin(an) + 1) / 2; w.an = an;
+      const me = s.app === a.id; w.foc += ((me ? 1 : 0) - w.foc) * Math.min(1, dt * 6); w.show += (((home && w.shown_here) || me ? 1 : 0) - w.show) * Math.min(1, dt * 7);
+      // towards its place, which a filter or a new window size moves
+      const to = w.to ?? { x: 0, y: 0, r: L.R, drop: L.R }, ease = w.at ? Math.min(1, dt * 7) : 1;
+      w.at ??= { ...to }; for (const k in to) w.at[k] += (to[k] - w.at[k]) * ease;
       for (let q = 0; q < 2; q++) { const d = dt / 2; if (!w.held) { w.vel.addScaledVector(w.off, -70 * d).multiplyScalar(Math.exp(-4.2 * d)); w.off.addScaledVector(w.vel, d); } w.sv += (-190 * w.sq - 8 * w.sv) * d; w.sq = clamp(w.sq + w.sv * d, -.45, .45); }
-      onRing(an, (.93 + .14 * w.out) * st.squeeze, w.home ??= V()); w.pos.copy(w.home).add(w.off); w.pos.y += Math.sin(t * 1.1 + i * 1.7) * L.R * .05;
-      if (w.foc > .001) w.pos.lerp(L.focus, smooth(clamp(w.foc))); w.r = lerp(L.R * (.8 + near * .24 - w.out * .06), L.focusR, smooth(clamp(w.foc)));
+      onMap(w.at.x, w.at.y, st.turn, st.squeeze, w.home ??= V()); w.pos.copy(w.home).add(w.off); if (!s.calm) w.pos.y += Math.sin(t * 1.1 + i * 1.7) * w.at.r * .04;
+      if (w.foc > .001) w.pos.lerp(L.focus, smooth(clamp(w.foc))); w.r = lerp(w.at.r, L.focusR, smooth(clamp(w.foc)));
       // what it has turned into: a new one each time, chosen while it is still a planet
       if (!s.app) w.peek = 0; // left its page
       const playing = st.hover === a.id || st.held === a.id || w.peek > st.clock;
@@ -268,7 +262,8 @@ function createHome(root, hooks) {
       w.tt += dt; const e = w.tt < .15 ? w.tt / .15 : w.tt < 2.6 ? Math.exp(-(w.tt - .15) * 1.9) : 0; w.energy = lerp(w.energy ?? 0, w === turn ? 1 : 0, 1 - Math.exp(-dt * (w === turn ? 5 : 2.6)));
       const act = Math.max(e * w.power, w.energy, a.status === 'busy' ? .3 : 0, w.more ?? 0), look = w.o.look, f = Math.min(1, dt * 5), hot = st.hover === a.id || me;
       look.sat.value += ((a.status === 'none' ? (hot ? 1 : .5) : asleep ? (hot ? 1 : .5) : first ? .5 + p * .5 : 1) - look.sat.value) * f; look.bri.value += ((a.status === 'none' ? (hot ? .95 : .62) : asleep ? (hot ? 1 : .72) : 1) - look.bri.value) * f; look.flash.value *= Math.exp(-dt * 5);
-      if (w.g.visible) { const pace = asleep && !hot ? .35 : 1; w.t += dt * pace; w.o.spin(w.t, dt * pace, act < .01 ? 0 : act); }
+      // paused: a planet only moves when something happens to it
+      if (w.g.visible) { const pace = s.calm && st.clock > 4 && act < .01 && !playing ? 0 : asleep && !hot ? .35 : 1; w.t += dt * pace; w.o.spin(w.t, dt * pace, act < .01 ? 0 : act); }
       if (a.status === 'busy' && Math.random() < dt * 16) { const from = w.pos.clone().add(any(w.r * 2.3)); spark(from, w.pos.clone().sub(from).multiplyScalar(1.9), Math.random() < .5 ? '#f3efe9' : cleanColor(a.color), L.R * .13, .5); }
       // its name and state
       const z = L.D / (L.D - w.pos.z), y = w.pos.y * z; let x = w.pos.x * z;
@@ -276,21 +271,29 @@ function createHome(root, hooks) {
       if (!L.pc && w.foc < .05) { const lim = Math.max(0, L.w / 2 - w.r - 1); x = clamp(x, -lim, lim); w.g.position.x = w.pos.x = x / z; }
       w.x = L.w / 2 + x; w.y = L.h / 2 - y; w.el.style.transform = `translate(${(L.w / 2 + x).toFixed(1)}px,${(L.h / 2 - y).toFixed(1)}px)`;
       // a model reaches further down than the ball it came from, so the name makes room
-      w.reach = w.r * (1 + smooth(w.morph) * .36 * (1 - w.foc)); w.el.style.setProperty('--R', w.reach.toFixed(1) + 'px'); w.el.style.setProperty('--o', (st.labels * (1 - w.foc)).toFixed(2)); w.el.style.zIndex = w.foc > .05 ? 50 : playing ? 30 : Math.round(near * 20) + 1;
+      w.reach = w.r * (1 + smooth(w.morph) * .2 * (1 - w.foc)); w.el.style.setProperty('--R', w.reach.toFixed(1) + 'px');
+      w.drop = w.at.drop * (1 + smooth(w.morph) * .3); w.el.style.setProperty('--drop', w.drop.toFixed(1) + 'px'); w.el.style.setProperty('--o', (st.labels * (1 - w.foc)).toFixed(2)); w.el.style.zIndex = w.foc > .05 ? 50 : playing ? 30 : Math.round(clamp(w.y / L.h) * 20) + 1;
     });
     labels(dt);
     // your device
     if (!sun.held) { sun.vel.addScaledVector(sun.off, -240 * dt).multiplyScalar(Math.exp(-7 * dt)); sun.off.addScaledVector(sun.vel, dt); }
-    sun.sv += (-220 * sun.sq - 10 * sun.sv) * dt; sun.sq = clamp(sun.sq + sun.sv * dt, -.4, .4); sun.show = lerp(sun.show ?? 1, home ? 1 : 0, Math.min(1, dt * 8));
+    sun.sv += (-220 * sun.sq - 10 * sun.sv) * dt; sun.sq = clamp(sun.sq + sun.sv * dt, -.4, .4); sun.show = lerp(sun.show ?? 1, home && core ? 1 : 0, Math.min(1, dt * 8));
     const sr = sun.r * Math.max(.001, sun.show); sun.g.position.copy(sun.at).add(sun.off); sun.g.scale.set(sr * (1 - sun.sq * .5), sr * (1 + sun.sq), sr); sun.g.rotation.set(-sun.off.y / sun.r * .25, sun.off.x / sun.r * .25, 0);
-    const core = root.querySelector('.core'); core.style.transform = `translate(${L.w / 2 + sun.g.position.x}px,${L.h / 2 - sun.g.position.y}px)`; core.style.setProperty('--r', sun.r + 'px');
+    sun.g.visible = sun.show > .01;
+    if (sun.g.visible) { const d = s.calm && !st.busy && !grip ? 0 : dt; sun.t += d; star.spin(sun.t, d, st.busy ? .4 : 0); }
+    const middle = root.querySelector('.core'); middle.hidden = !core;
+    if (core) {
+      middle.style.transform = `translate(${L.w / 2 + sun.g.position.x}px,${L.h / 2 - sun.g.position.y}px)`;
+      middle.style.setProperty('--R', core_to.r.toFixed(1) + 'px'); middle.style.setProperty('--drop', core_to.drop.toFixed(1) + 'px');
+    }
     // the depot and the parcels waiting there
-    moon.sv += (-200 * moon.sq - 8 * moon.sv) * dt; moon.sq = clamp(moon.sq + moon.sv * dt, -.45, .45); const mr = moon.r * Math.max(.001, sun.show); moon.shake *= Math.exp(-dt * 6);
+    moon.sv += (-200 * moon.sq - 8 * moon.sv) * dt; moon.sq = clamp(moon.sq + moon.sv * dt, -.45, .45); const mr = moon.r * Math.max(.001, moon.show); moon.g.visible = moon.show > .02; moon.shake *= Math.exp(-dt * 6);
+    moon.show = lerp(moon.show ?? 0, home && (st.busy || s.isChecking()) ? 1 : 0, Math.min(1, dt * 6));
     moon.g.position.copy(moon.at).add(V(Math.sin(t * 50) * moon.shake, Math.cos(t * 43) * moon.shake, 0)); moon.g.scale.set(mr * (1 - moon.sq * .5), mr * (1 + moon.sq), mr); moon.ball.rotation.set(.3, t * .35, .2);
     const size = L.R * (L.pc ? .34 : .4);
     for (const c of crates.values()) {
       if (!c.free) { c.k = Math.min(1, c.k + dt * 1.2); const a = t * .8 + c.i / crates.size * TAU; c.pos.set(moon.at.x + Math.cos(a) * moon.r * 1.45, moon.at.y + Math.sin(a) * moon.r * .5 + Math.cos(a) * moon.r * .35, Math.sin(a) * -moon.r * 1.5); }
-      c.big = lerp(c.big ?? 0, c.free ? 1 : 0, Math.min(1, dt * 9)); c.g.position.copy(c.pos); c.g.scale.setScalar(Math.max(.001, lerp(moon.r * .27, size, c.big) * c.k * sun.show)); c.g.rotation.set(t * 1.3 + c.i, t * 1.7 + c.i, 0);
+      c.big = lerp(c.big ?? 0, c.free ? 1 : 0, Math.min(1, dt * 9)); c.g.position.copy(c.pos); c.g.scale.setScalar(Math.max(.001, lerp(moon.r * .27 * moon.show, size, c.big) * c.k * sun.show)); c.g.rotation.set(t * 1.3 + c.i, t * 1.7 + c.i, 0);
     }
     pool.forEach((q, i) => {
       if (q.t < q.max) { q.t += dt; q.v.y += q.g * dt; q.v.multiplyScalar(Math.exp(-1.6 * dt)); q.p.addScaledVector(q.v, dt); }
@@ -306,7 +309,7 @@ function createHome(root, hooks) {
       for (const w of all) { const x = w.x - L.w / 2; w.el.style.setProperty('--x', clamp(0, 92 - L.w / 2 - x, L.w / 2 - 92 - x).toFixed(1) + 'px'); w.el.style.removeProperty('--y'); w.el.classList.remove('over'); }
       return;
     }
-    const top = w => w.y + w.reach * .8;
+    const top = w => w.y + w.drop;
     const seen = all.filter(w => w.box && w.foc < .5), want = new Map(seen.map(w => [w, inside(w, 0)]));
     for (let pass = 0; pass < 3; pass++) for (let i = 0; i < seen.length; i++) for (let j = i + 1; j < seen.length; j++) {
       const a = seen[i], b = seen[j], apart = a.x + want.get(a) - b.x - want.get(b); let push = 0;
@@ -358,7 +361,7 @@ function createHome(root, hooks) {
   }
   // a wound ring let go: the same check as the button
   const refresh = () => { if (!st.busy && s.snap && !s.app && s.tab === 'home') s.do('check', {}); };
-  const kit = { T, scene, glow, plain, st, sun, moon, crates, W, spark, any, burst, puff, kick, shove, refresh, onRing, get L() { return L; }, get s() { return s; } };
+  const kit = { T, scene, glow, plain, st, sun, moon, crates, W, spark, any, burst, puff, kick, shove, refresh, get L() { return L; }, get s() { return s; } };
   mode = windup(kit);
   return {
     sync, destroy, reset, kick,
