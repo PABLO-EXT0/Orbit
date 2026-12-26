@@ -205,6 +205,34 @@ function park() {
   return [box(1.7, .16, 1.2, '#2f6b46', [0, -.72, 0]), ...tree(-.45, -.1, 1.5, '#48935d'), ...tree(.35, .2, 1.1, '#57a86c'), ...tree(.55, -.35, .8, '#3f8a57')];
 }
 
+// Backseat: the laptop's screen on the phone in front of it, one pointer on both; and the phone as its microphone
+function lapPhone() {
+  const screen = p => p[1] > .26 ? '#3f3536' : p[0] < -.1 ? (Math.abs(p[1] * 9 % 1) < .45 ? '#8fd6c0' : '#14333d') : p[1] > -.04 ? '#c9785a' : '#1d5563';
+  return [
+    box(1.36, .86, .06, '#d5dadb', [-.16, .28, -.2]),
+    box(1.24, .74, .04, screen, [-.16, .28, -.15], { d: 2 }),
+    box(1.56, .08, .62, '#9aa0ad', [-.16, -.19, .08]),
+    box(.52, .92, .08, '#55575e', [.55, -.36, .46], { rz: -.1 }),
+    box(.43, .8, .03, p => p[1] > .06 ? '#1d5563' : p[1] > -.2 ? '#c9785a' : '#3b4750', [.55, -.36, .52], { rz: -.1, d: 2 }),
+    ball(.075, '#f3cf63', [-.2, .28, -.05], { mo: 16, d: 5 }),
+    ball(.085, '#fff3e2', [.55, -.34, .62], { mo: 16, d: 5 }),
+  ];
+}
+function phoneMic() {
+  const bars = [-.78, -.6, -.42, .42, .6, .78];
+  return [
+    box(.56, 1.34, .12, '#d5dadb', [0, 0, 0]),
+    box(.47, 1.2, .03, '#14333d', [0, 0, .08], { d: 1.5 }),
+    cyl(.11, .3, 1, '#f3cf63', [0, .14, .14], { d: 3 }),
+    ball(.11, '#f3cf63', [0, .29, .14], { d: 3 }),
+    ball(.11, '#f3cf63', [0, -.01, .14], { d: 3 }),
+    arc(.2, .025, .5, 1, '#fff3e2', [0, .06, .14], { d: 4 }),
+    box(.05, .17, .05, '#fff3e2', [0, -.22, .14], { d: 4 }),
+    ball(.06, '#ff5a3c', [0, -.45, .12], { mo: 11, d: 3 }),
+    ...bars.map((x, i) => box(.08, [.24, .46, .34, .34, .46, .24][i], .08, '#f3cf63', [x, 0, 0], { mo: 13, d: 2 })),
+  ];
+}
+
 // How the parts of a model move once the pieces have arrived. The numbers are a part's `mo` in shapes.js.
 export const MORPH = `vec2 turnAt(vec2 p,vec2 o,float a){float c=cos(a),s=sin(a);p-=o;return o+vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
 void anim(int k,inout vec3 p,inout vec3 n,float t){
@@ -222,6 +250,7 @@ void anim(int k,inout vec3 p,inout vec3 n,float t){
  else if(k==13){p.y+=max(0.,sin(t*5.-p.x*4.))*.09;}
  else if(k==14){float a=sin(t*2.4)*.62;p.xy=turnAt(p.xy,vec2(.35,.95),a);n.xy=turnAt(n.xy,vec2(0.),a);}
  else if(k==15){float h=pow(max(0.,-sin(t*2.4)),8.);p.x-=h*.2;p.y+=h*.09;}
+ else if(k==16){p.x+=sin(t*1.7)*.2;p.y+=sin(t*2.6)*.1;}
 }
 /* Moves one piece k of the way (0 to 1) from where the planet has it (p, n, paint, big) to its place in the
    model (q, qn, qc: the Q, N and C of sample()). r is the piece's own number from 0 to 1, size the planet's
@@ -247,6 +276,7 @@ export const SHAPES = {
   sleeve: [photo],
   underpass: [tunnel],
   sweep: [wrecker, park],
+  backseat: [lapPhone, phoneMic],
 };
 
 /* n points over a model: where (x, y, z, how it moves), which way each faces, and its color and size.

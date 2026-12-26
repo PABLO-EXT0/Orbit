@@ -5,7 +5,7 @@
 .orbit .scene{background:radial-gradient(70% 80% at 64% 48%,var(--mid) 0,#101218 80%)}
 .orbit.phone .scene{background:radial-gradient(110% 58% at 50% 50%,var(--mid) 0,#101218 85%)}
 .orbit[data-app=vortexmc]{--mid:#4a2f1f}.orbit[data-app=ledger]{--mid:#4d2d22}.orbit[data-app=cueform]{--mid:#272f55}.orbit[data-app=grabbit]{--mid:#372651}
-.orbit[data-app=vidsize]{--mid:#163f38}.orbit[data-app=lastgig]{--mid:#47282a}.orbit[data-app=boxcar]{--mid:#173a4d}.orbit[data-app=sleeve]{--mid:#4a2533}.orbit[data-app=underpass]{--mid:#2c4022}.orbit[data-app=sweep]{--mid:#4a2236}
+.orbit[data-app=vidsize]{--mid:#163f38}.orbit[data-app=lastgig]{--mid:#47282a}.orbit[data-app=boxcar]{--mid:#173a4d}.orbit[data-app=sleeve]{--mid:#4a2533}.orbit[data-app=underpass]{--mid:#2c4022}.orbit[data-app=sweep]{--mid:#4a2236}.orbit[data-app=backseat]{--mid:#36290f}
 .orbit canvas,.orbit .rings{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .orbit .rings ellipse{fill:none;stroke:#fff;stroke-width:1.5;opacity:.38;transition:opacity .5s}.orbit .rings .far{stroke-dasharray:2 9;stroke-linecap:round;opacity:.4}
 .orbit[data-view=app] .rings ellipse{opacity:.06}
@@ -79,6 +79,8 @@ body{margin:0;background:#101218;overflow:hidden}
 .orbit .w[data-id=underpass] .tag b,.orbit[data-app=underpass] .app-head h2{font-family:'Name Overpass',sans-serif;font-weight:900;letter-spacing:-.035em;--k:0.88}
 @font-face{font-family:'Name Bungee';src:url(fonts/bungee.woff2);font-display:swap}
 .orbit .w[data-id=sweep] .tag b,.orbit[data-app=sweep] .app-head h2{font-family:'Name Bungee',sans-serif;font-weight:400;letter-spacing:-.01em;--k:0.8}
+@font-face{font-family:'Name Figtree';src:url(fonts/figtree.woff2);font-weight:300 900;font-display:swap}
+.orbit .w[data-id=backseat] .tag b,.orbit[data-app=backseat] .app-head h2{font-family:'Name Figtree',sans-serif;font-weight:900;letter-spacing:-.03em;--k:0.92}
 .orbit .w[data-id] .tag b{font-size:calc(var(--name,30px)*var(--k,1));white-space:nowrap;width:max-content;margin-inline:auto}
 .orbit .w .tag b{display:block}
 .orbit[data-app] .app-head h2{font-size:calc(var(--h2)*var(--k,1))}

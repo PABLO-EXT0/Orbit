@@ -19,6 +19,7 @@
         <package android:name="space.vortexmc.sleeve" />
         <package android:name="space.vortexmc.underpass" />
         <package android:name="space.vortexmc.sweep" />
+        <package android:name="space.vortexmc.backseat" />
     </queries>
 
     <application>

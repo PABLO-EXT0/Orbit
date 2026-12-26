@@ -50,6 +50,7 @@ impl Source for Samples {
             "Sleeve" => "sleeve",
             "Underpass" => "underpass",
             "Sweep" => "sweep",
+            "Backseat" => "backseat",
             other => other,
         };
         if self.unreleased {
@@ -106,6 +107,7 @@ async fn every_app_reads_on_every_platform() {
     assert_eq!(
         found,
         [
+            "backseat 0.1.0",
             "boxcar 0.1.0",
             "cueform 0.1.87",
             "grabbit 1.6.9",
@@ -267,7 +269,14 @@ async fn history_is_filtered_sorted_and_cached() {
 
 #[tokio::test]
 async fn feed_branches_and_signed_names() {
-    for id in ["lastgig", "boxcar", "sleeve", "underpass", "sweep"] {
+    for id in [
+        "lastgig",
+        "boxcar",
+        "sleeve",
+        "underpass",
+        "sweep",
+        "backseat",
+    ] {
         let app = app(id);
         for platform in app.platforms.keys().copied() {
             let r = feeds::read(&Samples::default(), &app, platform, None)

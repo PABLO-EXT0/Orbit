@@ -17,7 +17,7 @@ fn app<'a>(json: &'a mut Value, id: &str) -> &'a mut Value {
 #[test]
 fn the_builtin_list_has_every_app_with_names_and_colours() {
     let catalog = Catalog::builtin();
-    assert_eq!(catalog.apps.len(), 10);
+    assert_eq!(catalog.apps.len(), 11);
     assert!(catalog
         .apps
         .iter()
@@ -47,12 +47,12 @@ fn only_version_tags_count() {
 
 #[test]
 fn a_remote_list_wins_only_with_a_higher_serial_and_when_valid() {
-    let newer = edited(|j| j["serial"] = json!(6));
-    assert_eq!(Catalog::builtin().replaced_by(&newer).serial, 6);
+    let newer = edited(|j| j["serial"] = json!(8));
+    assert_eq!(Catalog::builtin().replaced_by(&newer).serial, 8);
     let same = edited(|j| j["updated"] = json!("2040-01-01"));
     assert_eq!(Catalog::builtin().replaced_by(&same), Catalog::builtin());
     let broken = edited(|j| {
-        j["serial"] = json!(7);
+        j["serial"] = json!(9);
         app(j, "ledger")["color"] = json!("red");
     });
     assert_eq!(Catalog::builtin().replaced_by(&broken), Catalog::builtin());
