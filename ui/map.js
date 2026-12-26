@@ -11,7 +11,7 @@ const Chart = (() => {
     lastgig: [.155, .738, 34], boxcar: [.37, .659, 41], sleeve: [.618, .826, 36], underpass: [.835, .602, 39], sweep: [.324, .886, 33], backseat: [.862, .847, 31] };
   const DROP = { orbit: .8, vortexmc: .87, ledger: .91, cueform: .94, grabbit: .88, vidsize: .92, lastgig: .99, boxcar: .96, sleeve: .94, underpass: 1, sweep: .95, backseat: 1 };
   // places for apps a newer catalog names, which have none of their own
-  const SPARE = { wide: [72, 222, 345, 126], tall: [[.52, .25], [.5, .95], [.67, .72], [.33, .4]] };
+  const SPARE = { wide: [[0, -.37], [.02, .37], [-.4, -.3], [.4, .31]], tall: [[.52, .25], [.5, .95], [.67, .72], [.33, .4]] };
 
   /* ids: every app in the catalog's order. group: null for all of them, or the ids to show ('orbit' among them) */
   function plan(w, h, ids, group) {
@@ -32,7 +32,7 @@ const Chart = (() => {
         const out = line(.416, .35, .28), mid = line(.252, .235, .32), inner = line(.159, .153, .21, '2 5');
         line(.481, .405, .17, '1 6'); line(.62, .543, .11); line(.624, .547, .07);
         for (const id of ids) {
-          const p = Object.hasOwn(WIDE, id) ? WIDE[id] : { t: SPARE.wide[spare++ % 4], r: 46 };
+          const p = Object.hasOwn(WIDE, id) ? WIDE[id] : { at: SPARE.wide[spare++ % 4], r: 46 };
           const [x, y] = p.at ? [cx + p.at[0] * w, cy + p.at[1] * h] : p.mid != null ? mid(p.mid) : out(p.t);
           put(id, x, y, p.r * scale);
         }

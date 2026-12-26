@@ -1,4 +1,4 @@
-.orbit{--ground:#070914;--ink:#f7f7ff;--muted:#a6aec4;--line:#c8d3ff29;--gold:#ffda8a;--paper:#070914;--head:'Instrument Sans',system-ui,sans-serif;--hw:600;--hs:-.045em;--body:'Instrument Sans',system-ui,sans-serif;--btn:#f7f6fc;--btn-ink:#151523;--soft:#ffffff1c;--tile:#b4c1ff12;--r:24px;--card:#131625;--h1:48px;--h2:44px;--head-h:96px;--foot-h:86px;--pad:clamp(20px,3.3vw,60px)}
+.orbit{--ground:#070914;--ink:#f7f7ff;--muted:#a6aec4;--line:#c8d3ff29;--gold:#ffda8a;--paper:#070914;--head:'Instrument Sans',system-ui,sans-serif;--hw:600;--hs:-.045em;--body:'Instrument Sans',system-ui,sans-serif;--btn:#f7f6fc;--btn-ink:#151523;--soft:#ffffff1c;--tile:#b4c1ff12;--r:24px;--card:#131625;--h1:48px;--h2:44px;--head-h:96px;--foot-h:86px;--on:#e0a93f;--pad:clamp(20px,3.3vw,60px)}
 /* The Map's sky: deep blue with dust and stars. An app's page takes its color, always dark. */
 @property --mid{syntax:'<color>';inherits:true;initial-value:#171c36}
 .orbit{--mid:#171c36;transition:--mid .6s}
