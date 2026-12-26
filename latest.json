@@ -1,20 +1,20 @@
 {
-  "version": "0.1.14",
-  "notes": "- Merge pull request #19 from PABLO-EXT0/claude/project-thread-fxgjot (be13faa)\n- test: add Backseat's sample from its live feed (66ff8cb)\n- feat: add Backseat's planet, hover models, icon and name font (c6578d4)\n- feat: add Backseat, with its laptop service install on Linux (cbafc2f)\n- Merge pull request #18 from PABLO-EXT0/claude/project-thread-qdtipt (dd605e8)\n- Phone: no side bars or edge stretch (9739f66)\n- Merge pull request #17 from PABLO-EXT0/claude/project-thread-16db20 (572aaa0)\n- test: add Sweep's sample from its live feed (4d6c4f2)\n- feat: add Sweep, with its planet and hover models (1232b9e)\n- Merge pull request #16 from PABLO-EXT0/claude/project-thread-wcgfnx (d378832)",
-  "pub_date": "2026-12-26T03:30:52Z",
+  "version": "0.1.15",
+  "notes": "- Merge pull request #20 from PABLO-EXT0/claude/project-thread-fxgjot (db355d7)\n- feat: install Backseat's AppImage, and update a 0.1.0 install to it (c9f835e)\n- Merge pull request #19 from PABLO-EXT0/claude/project-thread-fxgjot (be13faa)\n- test: add Backseat's sample from its live feed (66ff8cb)\n- feat: add Backseat's planet, hover models, icon and name font (c6578d4)\n- feat: add Backseat, with its laptop service install on Linux (cbafc2f)\n- Merge pull request #18 from PABLO-EXT0/claude/project-thread-qdtipt (dd605e8)\n- Phone: no side bars or edge stretch (9739f66)\n- Merge pull request #17 from PABLO-EXT0/claude/project-thread-16db20 (572aaa0)\n- test: add Sweep's sample from its live feed (4d6c4f2)",
+  "pub_date": "2026-12-26T04:00:12Z",
   "platforms": {
     "linux-x86_64": {
-      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.14/Orbit_0.1.14_amd64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdm1BVjNrVXlucVZvRWRZbTFIK0h5T1FyYzBzcmNYd1hLR3VaV1lqRnJRQjZIakFYbGZmeG1XNkZybGZUM0MyOCs5aEEwUThDSnp0RkJvZU45bVF0ZlFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjU1ODUxCWZpbGU6T3JiaXRfMC4xLjE0X2FtZDY0LkFwcEltYWdlCmlUVDZ4V0dmTzBGeUd3dXBNY1dySVNyU29uell0Q2owRlVDbXRObmpxd1pGSGdMRStidG9Ob2hsVllBcWd2NzRmRW5LSGowZWZnbVBpdEQ3amtNR0NBPT0K"
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.15/Orbit_0.1.15_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnJFQ3R5bW9YVUJwdjg3YmlyVExCcHlOL0pKblRVN3V3VzFKQzZIM1BWek11RzNkWEkwZWFOU3RxN2dQSVZSTzFiN0M3ZkF2bHIyc1ZQMlArWDVrSndjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjU3NjEyCWZpbGU6T3JiaXRfMC4xLjE1X2FtZDY0LkFwcEltYWdlCnlOSkRYc3B2TE94YlRuK3dKS0lqZXdybHFsejNHc2VldzlRYUVIRDhUS2VobzU0WVFxcHlnWVV3K1RuWHNQUGVkaDFETE9pUUxTS0NOVWFKeHRud0F3PT0K"
     },
     "windows-x86_64": {
-      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.14/Orbit_0.1.14_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdmhxWitRalJMblpjVmJoYVVFZFptdThER0o4dEZ1RHhGS0Z6bmlFVEJVQjhPUVRKbEVBQUpQWit6NkZmVFNySjdYYjlKQVBhK1FSSDlpUlg3MGpKaVFZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjU1ODUyCWZpbGU6T3JiaXRfMC4xLjE0X3g2NC1zZXR1cC5leGUKSEtDL0o0R1pHUkkxV0lhdDRSV2pVcXpWSDJadUpQTGpWcXNRNjlvYWJ2L2hBemtlb0dtUkdaT05wbExuUU5OVTI0YTdXbmpPMStVV2ZlaGFqWEFMQWc9PQo="
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.15/Orbit_0.1.15_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnJ1d1FSS0FaeUVHaVFlQ1BMblBDa0lacytwMFRkdjNhK21jVDdISXZ6cFIwelBxSmJVZFl0NUtveTlPM3Vkb0kvZlpKNzQ1Z2NjTjVrV2plL1RUUGdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjU3NjEyCWZpbGU6T3JiaXRfMC4xLjE1X3g2NC1zZXR1cC5leGUKMXU1ckhRS0thd3BqVjd1WllvMVE4Z2FEbkFNOGJkVXpWejBWbmxqZVZZQTM1dzhjcTVIazJXK3J2dDVLcHMvQm1PdHh5VC81ZHZhVDNtbHNnZi95QkE9PQo="
     },
     "android-aarch64": {
-      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.14/Orbit-0.1.14-android-arm64.apk",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnYrRWFSeCs2ZCtCQVZ1b0RXMG5VVUhVTktFTm9wZVVtd1VFVXd2aGNmY21ldHpDNjUxMVJuRnloUXJ4ZkZ4blJ5L0o0WEVpcnI5V1J1NXlOV3JlaWdZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjU1ODUyCWZpbGU6T3JiaXQtMC4xLjE0LWFuZHJvaWQtYXJtNjQuYXBrCjN2VjJsZDJmRDBIUWc4VlFuSzJKelFPdTZ5U3djem1FQnNpMmxTUWlyRFhlVVNWbTgycGZqa1Y3K3Ztc3JJQ3Z5Unl6VVN3TjJ5eDI4bzFGMlZaTEFnPT0K",
-      "sha256": "431381cdde6b726c5ee15aa9b6a7e6203e3888e7e7a7138e9853c36653293a90"
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.15/Orbit-0.1.15-android-arm64.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdmtTclZ6RXd1dVoyUllUMHFHb0laN0JqMjcrMmxnbEFrbEFBTENlUFZPbS90bHRqR0dQMDBVb29jWkEzL1pHSjVsQTZiNFcvUW1hUDVaVUpnZ2hEckFRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MjU3NjEyCWZpbGU6T3JiaXQtMC4xLjE1LWFuZHJvaWQtYXJtNjQuYXBrClpFT3B0dHlHVkdFZGpXMVhMblRlYks1NndycEt6UGJQUjZ6cnJHL3Fnb25yUk9IckFYSGxkRldmYkJyejBJbGJsYlFseSs2SGgxQ09yWFM2azc3SEFnPT0K",
+      "sha256": "b9ecf00d1b1046d4df99da7c892a30e6a1d106fc36fd692e7d4a549741f6df84"
     }
   }
 }
