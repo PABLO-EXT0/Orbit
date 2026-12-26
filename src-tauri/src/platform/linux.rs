@@ -220,6 +220,7 @@ fn kind(app: &CatalogApp) -> Result<Kind> {
         Some(InstallKind::Appimage) => Ok(Kind::AppImage),
         // Its folders are Grabbit's own, so no other id may claim them.
         Some(InstallKind::GrabbitTar) if app.id == "grabbit" => Ok(Kind::Grabbit),
+        // The name is from 0.1.0; the download may also be an AppImage now.
         Some(InstallKind::BackseatTar) if app.id == "backseat" => Ok(Kind::Backseat),
         _ => Err(format!("{} is not made for Linux.", name(app))),
     }
@@ -228,6 +229,15 @@ fn kind(app: &CatalogApp) -> Result<Kind> {
 /// The app's name without characters that would break a message or a menu entry.
 fn name(app: &CatalogApp) -> String {
     app.name.chars().filter(|c| !c.is_control()).collect()
+}
+
+/// Whether a download is a `.tar.gz` and not a program.
+fn is_gzip(file: &Path) -> Result<bool> {
+    let mut start = [0; 2];
+    File::open(file)
+        .and_then(|mut f| f.read_exact(&mut start))
+        .map_err(fail("read", file))?;
+    Ok(start == [0x1f, 0x8b])
 }
 
 /// Turns a file error into a sentence.
@@ -803,38 +813,7 @@ impl Linux {
 
     fn installed_knowing(&self, app: &CatalogApp, known: &[String]) -> Result<Option<Installed>> {
         let ours = match kind(app)? {
-            Kind::AppImage => {
-                let mut paths = self.appimage_home(app);
-                paths.file = self.find(app, &paths.home, known);
-                let file = &paths.file;
-                if file.is_file() {
-                    // The app is there even if the tidying fails; it is tried again.
-                    if let Err(error) = self
-                        .remember(app, &paths)
-                        .and_then(|()| self.settle(app, &paths))
-                    {
-                        eprintln!("{error}");
-                    }
-                    let hash = sha256(file)?;
-                    let record = self.record(app);
-                    let version = if record.sha256 == hash {
-                        Some(record.version)
-                    } else {
-                        record
-                            .previous
-                            .filter(|(_, sha)| *sha == hash)
-                            .map(|(version, _)| version)
-                    };
-                    Some(Installed {
-                        version: version.filter(|v| !v.is_empty()),
-                        sha256: Some(hash),
-                        managed_by_system: false,
-                        other_signer: false,
-                    })
-                } else {
-                    None
-                }
-            }
+            Kind::AppImage => self.appimage_installed(app, known)?,
             Kind::Grabbit => {
                 let program = self.grabbit_program();
                 program.is_file().then(|| Installed {
@@ -842,7 +821,11 @@ impl Linux {
                     ..Installed::default()
                 })
             }
-            Kind::Backseat => self.backseat_installed(app)?,
+            // An AppImage, or what its first release's archive held.
+            Kind::Backseat => match self.appimage_installed(app, known)? {
+                Some(installed) => Some(installed),
+                None => self.backseat_installed(app)?,
+            },
         };
         Ok(ours.or_else(|| {
             self.system(app).map(|_| Installed {
@@ -851,6 +834,39 @@ impl Linux {
                 ..Installed::default()
             })
         }))
+    }
+
+    fn appimage_installed(&self, app: &CatalogApp, known: &[String]) -> Result<Option<Installed>> {
+        let mut paths = self.appimage_home(app);
+        paths.file = self.find(app, &paths.home, known);
+        let file = &paths.file;
+        Ok(if file.is_file() {
+            // The app is there even if the tidying fails; it is tried again.
+            if let Err(error) = self
+                .remember(app, &paths)
+                .and_then(|()| self.settle(app, &paths))
+            {
+                eprintln!("{error}");
+            }
+            let hash = sha256(file)?;
+            let record = self.record(app);
+            let version = if record.sha256 == hash {
+                Some(record.version)
+            } else {
+                record
+                    .previous
+                    .filter(|(_, sha)| *sha == hash)
+                    .map(|(version, _)| version)
+            };
+            Some(Installed {
+                version: version.filter(|v| !v.is_empty()),
+                sha256: Some(hash),
+                managed_by_system: false,
+                other_signer: false,
+            })
+        } else {
+            None
+        })
     }
 
     fn install(&self, app: &CatalogApp, file: &Path, version: &str, keep: bool) -> Result<()> {
@@ -869,7 +885,8 @@ impl Linux {
         match kind {
             Kind::AppImage => self.install_appimage(app, file, version, keep),
             Kind::Grabbit => self.install_grabbit(app, file, version, keep),
-            Kind::Backseat => self.install_backseat(app, file, version),
+            Kind::Backseat if is_gzip(file)? => self.install_backseat(app, file, version),
+            Kind::Backseat => self.install_backseat_appimage(app, file, version),
         }
     }
 
@@ -1286,6 +1303,31 @@ impl Linux {
             })
     }
 
+    /// From 0.1.1 the laptop side is one AppImage that sets up its own service and
+    /// clears away what the archive installed.
+    fn install_backseat_appimage(
+        &self,
+        app: &CatalogApp,
+        file: &Path,
+        version: &str,
+    ) -> Result<()> {
+        // No previous copy: going back would not put the service back with it.
+        self.install_appimage(app, file, version, false)?;
+        let mut command = Command::new(self.appimage(app).file);
+        command.arg("--setup").current_dir(&self.home);
+        let why = match run(&mut command, Duration::from_secs(120)) {
+            Ok((status, _)) if status.success() => return Ok(()),
+            Ok((status, output)) => output
+                .lines()
+                .last()
+                .map_or_else(|| status.to_string(), str::to_string),
+            Err(error) => error.to_string(),
+        };
+        Err(format!(
+            "Backseat is installed but could not set itself up ({why}). Press Try again."
+        ))
+    }
+
     fn remove_backseat(&self) -> Result<()> {
         // It may already be stopped, or never have been enabled.
         if let Err(error) = self.systemctl(&["disable", "--now", BACKSEAT_UNIT]) {
@@ -1353,7 +1395,14 @@ impl Linux {
         let ours = match kind {
             Kind::AppImage => self.appimage(app).file,
             Kind::Grabbit => self.grabbit_program(),
-            Kind::Backseat => return self.pair_backseat(app),
+            // The AppImage has a window of its own, so it starts like any other.
+            Kind::Backseat => {
+                let file = self.appimage(app).file;
+                if !file.is_file() {
+                    return self.pair_backseat(app);
+                }
+                file
+            }
         };
         let mut command = if ours.is_file() {
             match kind {
@@ -1499,35 +1548,41 @@ impl Linux {
             ));
         }
         match kind {
-            Kind::AppImage => {
-                let paths = self.appimage(app);
-                if let Some(link) = &paths.link {
-                    if fs::read_link(link).is_ok_and(|to| to == paths.file || to == paths.home) {
-                        delete(link)?;
-                    }
-                }
-                for entry in launcher::entries(&self.data) {
-                    if entry.target == paths.file || entry.target == paths.home {
-                        for icon in launcher::icons(&self.data, &entry) {
-                            delete(&icon)?;
-                        }
-                        delete(&entry.desktop)?;
-                    }
-                }
-                for path in [
-                    &paths.file,
-                    &paths.previous,
-                    &with_suffix(&paths.file, ".update"),
-                    &paths.desktop,
-                    &paths.icon,
-                ] {
-                    delete(path)?;
-                }
-            }
+            Kind::AppImage => self.remove_appimage(app)?,
             Kind::Grabbit => self.remove_grabbit()?,
-            Kind::Backseat => self.remove_backseat()?,
+            Kind::Backseat => {
+                self.remove_backseat()?;
+                self.remove_appimage(app)?;
+            }
         }
         delete(&self.store(app))
+    }
+
+    fn remove_appimage(&self, app: &CatalogApp) -> Result<()> {
+        let paths = self.appimage(app);
+        if let Some(link) = &paths.link {
+            if fs::read_link(link).is_ok_and(|to| to == paths.file || to == paths.home) {
+                delete(link)?;
+            }
+        }
+        for entry in launcher::entries(&self.data) {
+            if entry.target == paths.file || entry.target == paths.home {
+                for icon in launcher::icons(&self.data, &entry) {
+                    delete(&icon)?;
+                }
+                delete(&entry.desktop)?;
+            }
+        }
+        for path in [
+            &paths.file,
+            &paths.previous,
+            &with_suffix(&paths.file, ".update"),
+            &paths.desktop,
+            &paths.icon,
+        ] {
+            delete(path)?;
+        }
+        Ok(())
     }
 
     fn remove_grabbit(&self) -> Result<()> {
@@ -2274,5 +2329,42 @@ echo "{\"path\": \"$data/grabbit-host\"}" >"$XDG_CONFIG_HOME/chromium/NativeMess
         assert!(linux.installed(&app).unwrap().is_none());
         assert!(!linux.backseat_unit().exists() && !linux.backseat_entry().exists());
         assert!(paired.is_file());
+    }
+
+    #[test]
+    fn backseat_moves_from_its_archive_to_the_appimage() {
+        let Temp { dir, linux } = temp();
+        let app = app("backseat");
+        write(&linux.systemctl, "#!/bin/sh\n", 0o755);
+        for (program, _) in BACKSEAT_NEEDS {
+            write(&dir.path().join("tools").join(program), "", 0o755);
+        }
+        let old = backseat_download(dir.path(), "0.1.0");
+        linux.install(&app, &old, "0.1.0", true).unwrap();
+
+        // It stands in for the real one: `--setup` clears the old files.
+        let calls = dir.path().join("setup");
+        let new = dir.path().join("0.1.1.download");
+        write(
+            &new,
+            &format!(
+                "#!/bin/sh\n[ \"$1\" = --setup ] && rm '{0}' '{0}-pair'\necho \"$1\" >> '{1}'\n",
+                linux.backseat_program().display(),
+                calls.display()
+            ),
+            0o644,
+        );
+        // Still the 0.1.0 install, so the feed's 0.1.1 shows as an update.
+        assert_eq!(version(&linux, &app).as_deref(), Some("0.1.0"));
+        linux.install(&app, &new, "0.1.1", true).unwrap();
+        assert_eq!(version(&linux, &app).as_deref(), Some("0.1.1"));
+        assert!(!exists(&linux.backseat_program()) && !linux.has_previous(&app));
+        assert!(fs::read_to_string(&calls).unwrap().contains("--setup"));
+        linux.open(&app).unwrap();
+
+        linux.remove(&app).unwrap();
+        assert!(linux.installed(&app).unwrap().is_none());
+        assert!(!linux.backseat_unit().exists());
+        assert!(!linux.appimage(&app).file.exists() && !linux.appimage(&app).desktop.exists());
     }
 }
