@@ -92,3 +92,5 @@
 .orbiting .world{inset:36px;background:radial-gradient(circle at 34% 28%,#fff 0,#eeedf0 30%,#b9bac4 66%,#6c6e7c 100%);box-shadow:0 0 40px #f3efe944}
 .orbiting .path{inset:16px;border:1px dashed #ffffff45;animation:spin 2.4s linear infinite}
 .orbiting .path::after{content:'';position:absolute;left:calc(50% - 8px);top:-8px;width:16px;height:16px;border-radius:50%;background:#ffc845;box-shadow:0 0 12px #ffc845aa}
+/* a touch screen: no side bars or edge stretch, so it behaves like an app */
+@media(pointer:coarse){*{scrollbar-width:none!important;overscroll-behavior:none!important;-webkit-touch-callout:none}::-webkit-scrollbar{display:none}}
