@@ -6,10 +6,10 @@ const Chart = (() => {
   // its size on both, and how far under its middle the name starts (a share of its size)
   const WIDE = { vortexmc: { mid: 172, r: 78 }, ledger: { t: 283, r: 59 }, cueform: { at: [.211, -.092], r: 77 }, grabbit: { t: 244, r: 61 },
     vidsize: { t: 147, r: 55 }, lastgig: { t: 194, r: 50 }, boxcar: { at: [.134, .236], r: 66 }, sleeve: { t: 45, r: 54 },
-    underpass: { t: 9, r: 62 }, sweep: { t: 107, r: 54 }, backseat: { t: 321, r: 54 } };
+    underpass: { t: 9, r: 62 }, sweep: { t: 107, r: 54 }, backseat: { t: 321, r: 54 }, yardshift: { t: 261, r: 52 } };
   const TALL = { vortexmc: [.17, .265, 46], ledger: [.45, .085, 37], cueform: [.83, .33, 43], grabbit: [.755, .136, 36], vidsize: [.144, .51, 33],
-    lastgig: [.155, .738, 34], boxcar: [.37, .659, 41], sleeve: [.618, .826, 36], underpass: [.835, .602, 39], sweep: [.324, .886, 33], backseat: [.862, .847, 31] };
-  const DROP = { orbit: .8, vortexmc: .87, ledger: .91, cueform: .94, grabbit: .88, vidsize: .92, lastgig: .99, boxcar: .96, sleeve: .94, underpass: 1, sweep: .95, backseat: 1 };
+    lastgig: [.155, .738, 34], boxcar: [.37, .659, 41], sleeve: [.618, .826, 36], underpass: [.835, .602, 39], sweep: [.324, .886, 33], backseat: [.862, .847, 31], yardshift: [.20, .085, 32] };
+  const DROP = { orbit: .8, vortexmc: .87, ledger: .91, cueform: .94, grabbit: .88, vidsize: .92, lastgig: .99, boxcar: .96, sleeve: .94, underpass: 1, sweep: .95, backseat: 1, yardshift: .96 };
   // places for apps a newer catalog names, which have none of their own
   const SPARE = { wide: [[0, -.37], [.02, .37], [-.4, -.3], [.4, .31]], tall: [[.52, .25], [.5, .95], [.67, .72], [.33, .4]] };
 

@@ -1143,6 +1143,36 @@ const make = {
     for (let i = 0; i < 12; i++) P.push({ ...ball([-0.45, 0, 0], 0.055 - i * 0.0032, hex('#fff0c8')), d: 1.6, k: 10, a: 0.05 + i * 0.075 });
     return { r: 2.75, p: P };
   },
+  // YardShift's sunset canyon globe: layered desert strata in amber, terracotta and rust, with an amber dispatch ring
+  // and two orbiting beacon markers.
+  yardshift() {
+    const amber = hex('#ffb438'),
+      sand = hex('#f28b38'),
+      clay = hex('#c95328'),
+      mesa = hex('#7d2b22'),
+      dusk = hex('#341925');
+    const P = [
+      ball([0, 0, 0], 1.78, d => {
+        const w = fbm(d[0] * 2.2, d[1] * 3.1, d[2] * 2.2) - 0.5;
+        const y = d[1] + w * 0.24;
+        const band =
+          y > 0.42
+            ? mx(sand, amber, Math.min(1, (y - 0.42) * 2.2))
+            : y > 0.08
+              ? mx(clay, sand, (y - 0.08) / 0.34)
+              : y > -0.28
+                ? mx(mesa, clay, (y + 0.28) / 0.36)
+                : mx(dusk, mesa, Math.max(0, (y + 0.85) / 0.57));
+        const rim = Math.sin(y * 28 + w * 6) > 0.82 ? 1.1 : 1;
+        return ml(band, rim);
+      }, { d: 1.55 }),
+      torus(2.38, 0.075, a => mx(amber, clay, 0.5 + 0.5 * S(a * 2)), { k: 24, a: 0.32, d: 1.4 }),
+      torus(2.08, 0.032, hex('#ffd98a'), { k: 24, a: -0.22, d: 0.85 }),
+      { ...box(0.32, 0.14, 0.32, amber, 0, 0, 0, { k: 20, a: 2.38, d: 1.5 }) },
+      { ...ball([0, 0, 0], 0.16, hex('#fff0c8'), { k: 20, a: -2.08, d: 1.3 }) },
+    ];
+    return { r: 2.75, p: P };
+  },
   plain() {
     const g = (w, h) => box(w, h, 0.62, p => ml([176, 184, 198], Math.abs(p[2]) > 0.3 ? 1.12 : 0.86), 0, 0, 0);
     return { r: 2.5, p: [g(2.7, 0.78), { ...g(0.78, 2.7) }, torus(2.2, 0.05, [190, 197, 210], { k: 24, a: 0.3, d: 1.5 })] };
@@ -1151,7 +1181,7 @@ const make = {
 const cache = {};
 // How far each planet reaches from its middle, so that all of them can be drawn at the same size.
 
-export const RADIUS = { orbit: 4.35, vortexmc: 3, ledger: 2.75, cueform: 2.7, grabbit: 2.65, vidsize: 2.75, lastgig: 2.85, boxcar: 2.62, sleeve: 2.75, underpass: 2.75, sweep: 2.75, backseat: 2.75, plain: 2.5 };
+export const RADIUS = { orbit: 4.35, vortexmc: 3, ledger: 2.75, cueform: 2.7, grabbit: 2.65, vidsize: 2.75, lastgig: 2.85, boxcar: 2.62, sleeve: 2.75, underpass: 2.75, sweep: 2.75, backseat: 2.75, yardshift: 2.75, plain: 2.5 };
 
 // cols by rows pieces for one planet, in reading order, so that shapes flow into each other.
 export function gen(kind, cols, rows, slot) {
@@ -1248,6 +1278,7 @@ export const TURN = {
   underpass: t => [0.5, Math.sin(t * 0.25) * 0.55 - 0.15, 0],
   sweep: t => [0.5, Math.sin(t * 0.27) * 0.5 - 0.3, 0],
   backseat: t => [0.04, Math.sin(t * 0.27) * 0.17, -0.03],
+  yardshift: t => [0.22, t * 0.18, -0.12],
   plain: t => [0, Math.sin(t * 0.6) * 0.6, 0],
 };
 // All planets at once, sharing the pieces: `counts` says how many planets each row holds.

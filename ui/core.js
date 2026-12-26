@@ -27,6 +27,7 @@ const ART = {
   underpass: { group: 3, what: 'Your own VPN', runs: 'Android and Linux', icon: 'png', shots: [] },
   sweep: { group: 4, what: 'Storage cleaner', runs: 'Android and Linux', icon: 'png', shots: [] },
   backseat: { group: 3, what: 'Your phone as a remote for the laptop', runs: 'Android and Linux', icon: 'png', shots: [] },
+  yardshift: { group: 2, what: 'Fleet dispatch and truck assignments', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
 };
 const art = id => Object.hasOwn(ART, id) ? ART[id] : null;
 const GROUPS = [['all', 'All apps'], ['play', 'Play & media'], ['sun', 'Everyday'], ['wifi', 'Connections'], ['system', 'System']];

@@ -233,6 +233,34 @@ function phoneMic() {
   ];
 }
 
+// YardShift: a dispatch truck driving on the road, and a glowing route chevron
+function truck() {
+  const amber = '#ffb438', cab = '#e86f2c', dark = '#241a18', steel = '#d8dce0';
+  return [
+    box(1.12, .68, .68, amber, [-.28, .08, 0]),
+    box(.44, .52, .64, cab, [.54, -.02, 0]),
+    box(.24, .22, .66, '#ffe6ad', [.6, .12, 0], { d: 2 }),
+    box(1.56, .12, .62, dark, [.02, -.34, 0]),
+    box(1.75, .06, .95, '#3b2e2c', [0, -.62, 0]),
+    box(.18, .02, .95, amber, [-.55, -.58, 0], { d: 2 }),
+    box(.18, .02, .95, amber, [.55, -.58, 0], { d: 2 }),
+    ball(.09, '#ffd86b', [.54, .3, 0], { mo: 11, d: 3 }),
+    ...[-.62, -.12, .56].flatMap(x => [-.32, .32].map(z => cyl(.19, .1, 2, '#1f1c1e', [x, -.45, z]))),
+    ...[-.62, -.12, .56].flatMap(x => [-.36, .36].map(z => cyl(.09, .04, 2, steel, [x, -.45, z], { d: 2 }))),
+  ];
+}
+function chevron() {
+  const amber = '#ffb438', rust = '#c95328';
+  return [
+    box(.9, .24, .22, amber, [-.28, .28, 0], { rz: -.78, mo: 13 }),
+    box(.9, .24, .22, amber, [.28, .28, 0], { rz: .78, mo: 13 }),
+    box(.9, .2, .2, rust, [-.28, -.16, 0], { rz: -.78, mo: 13 }),
+    box(.9, .2, .2, rust, [.28, -.16, 0], { rz: .78, mo: 13 }),
+    box(.9, .16, .18, '#ffd98a', [-.28, -.54, 0], { rz: -.78, mo: 13 }),
+    box(.9, .16, .18, '#ffd98a', [.28, -.54, 0], { rz: .78, mo: 13 }),
+  ];
+}
+
 // How the parts of a model move once the pieces have arrived. The numbers are a part's `mo` in shapes.js.
 export const MORPH = `vec2 turnAt(vec2 p,vec2 o,float a){float c=cos(a),s=sin(a);p-=o;return o+vec2(c*p.x-s*p.y,s*p.x+c*p.y);}
 void anim(int k,inout vec3 p,inout vec3 n,float t){
@@ -277,6 +305,7 @@ export const SHAPES = {
   underpass: [tunnel],
   sweep: [wrecker, park],
   backseat: [lapPhone, phoneMic],
+  yardshift: [truck, chevron],
 };
 
 /* n points over a model: where (x, y, z, how it moves), which way each faces, and its color and size.

@@ -51,6 +51,7 @@ impl Source for Samples {
             "Underpass" => "underpass",
             "Sweep" => "sweep",
             "Backseat" => "backseat",
+            "YardShift" => "yardshift",
             other => other,
         };
         if self.unreleased {
@@ -117,7 +118,8 @@ async fn every_app_reads_on_every_platform() {
             "sweep 0.1.0",
             "underpass 0.4.0",
             "vidsize 0.1.10",
-            "vortexmc 1.3.4"
+            "vortexmc 1.3.4",
+            "yardshift 0.1.0"
         ]
     );
 }
@@ -276,6 +278,7 @@ async fn feed_branches_and_signed_names() {
         "underpass",
         "sweep",
         "backseat",
+        "yardshift",
     ] {
         let app = app(id);
         for platform in app.platforms.keys().copied() {

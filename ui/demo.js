@@ -35,6 +35,8 @@ const DEMO_APPS = [
     ['0.1.0', '2026-12-25', ['First version: see what fills your storage, and clear it with a 30-day bin.']]]],
   ['backseat', 'Backseat', '#f3cf63', [3, 6], [
     ['0.1.0', '2026-12-26', ['First version: see and control your laptop, and use the phone as its microphone.']]]],
+  ['yardshift', 'YardShift', '#ffb438', [85.0, 18.0], [
+    ['0.1.0', '2026-12-26', ['First release: fleet dispatch, truck assignments, and shift tracking.']]]],
 ];
 /* Two apps that could arrive with a newer catalog: Orbit has no artwork for them. */
 const DEMO_EXTRA = [
