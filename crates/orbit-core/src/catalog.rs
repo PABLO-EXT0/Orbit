@@ -100,6 +100,8 @@ pub enum InstallKind {
     Apk,
     GrabbitTar,
     GrabbitZip,
+    /// Backseat's laptop side: a program and a user service (Linux).
+    BackseatTar,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

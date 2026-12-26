@@ -1,4 +1,5 @@
-//! AppImages and the Grabbit archive, all inside the home folder. Never uses sudo.
+//! AppImages, the Grabbit archive and Backseat's service, all inside the home folder.
+//! Never uses sudo.
 //!
 //! Ids and names come from the catalog, which can be replaced remotely, so they are
 //! checked again before they become part of a path, and nothing goes through a shell.
@@ -25,7 +26,7 @@ use super::Installed;
 
 type Result<T> = std::result::Result<T, String>;
 
-/// Limits for unpacking the Grabbit archive.
+/// Limits for unpacking an archive.
 const MAX_UNPACKED: u64 = 4 << 30;
 const MAX_ENTRIES: usize = 100_000;
 /// How long `open` watches for a program that stops at once.
@@ -146,6 +147,10 @@ struct Linux {
     runtime: Option<PathBuf>,
     /// `/`, where system packages and Flatpaks are looked for.
     root: PathBuf,
+    /// The folders programs are found in.
+    path: Vec<PathBuf>,
+    /// Starts and stops Backseat's service.
+    systemctl: PathBuf,
 }
 
 /// Where one AppImage and what belongs to it live.
@@ -160,6 +165,27 @@ struct AppImage {
     /// A command in `~/.local/bin`.
     link: Option<PathBuf>,
 }
+
+const BACKSEAT_UNIT: &str = "backseat.service";
+/// What Backseat calls on, and the package that holds it.
+const BACKSEAT_NEEDS: [(&str, &str); 3] = [
+    ("ffmpeg", "ffmpeg"),
+    ("pw-metadata", "pipewire"),
+    ("wpctl", "wireplumber"),
+];
+
+/// Terminals that can show Backseat's pairing code, and what goes before the program.
+const TERMINALS: [(&str, &[&str]); 9] = [
+    ("xdg-terminal-exec", &[]),
+    ("kitty", &[]),
+    ("foot", &[]),
+    ("alacritty", &["-e"]),
+    ("ghostty", &["-e"]),
+    ("wezterm", &["start", "--"]),
+    ("konsole", &["-e"]),
+    ("gnome-terminal", &["--"]),
+    ("xterm", &["-e"]),
+];
 
 /// What Orbit wrote down when it installed. Only believed while the file still has
 /// that hash, because the apps also update themselves.
@@ -178,6 +204,7 @@ enum System {
 enum Kind {
     AppImage,
     Grabbit,
+    Backseat,
 }
 
 fn kind(app: &CatalogApp) -> Result<Kind> {
@@ -193,6 +220,7 @@ fn kind(app: &CatalogApp) -> Result<Kind> {
         Some(InstallKind::Appimage) => Ok(Kind::AppImage),
         // Its folders are Grabbit's own, so no other id may claim them.
         Some(InstallKind::GrabbitTar) if app.id == "grabbit" => Ok(Kind::Grabbit),
+        Some(InstallKind::BackseatTar) if app.id == "backseat" => Ok(Kind::Backseat),
         _ => Err(format!("{} is not made for Linux.", name(app))),
     }
 }
@@ -429,9 +457,9 @@ fn vortexmc_libraries(os_release: &str) -> &'static str {
 }
 
 /// Unpacks a `.tar.gz` into the empty folder `into`. Nothing can end up outside it.
-fn unpack(archive: &Path, into: &Path) -> Result<()> {
+fn unpack(app: &str, archive: &Path, into: &Path) -> Result<()> {
     let damaged = |why: String| {
-        format!("The Grabbit download cannot be unpacked ({why}). Try the update again later.")
+        format!("The {app} download cannot be unpacked ({why}). Try the update again later.")
     };
     let io = |e: io::Error| damaged(e.to_string());
     let file = File::open(archive).map_err(fail("read", archive))?;
@@ -550,6 +578,10 @@ impl Linux {
             config: absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")),
             runtime: absolute("XDG_RUNTIME_DIR"),
             root: "/".into(),
+            path: std::env::var_os("PATH")
+                .map(|p| std::env::split_paths(&p).collect())
+                .unwrap_or_default(),
+            systemctl: "systemctl".into(),
             home,
         })
     }
@@ -810,6 +842,7 @@ impl Linux {
                     ..Installed::default()
                 })
             }
+            Kind::Backseat => self.backseat_installed(app)?,
         };
         Ok(ours.or_else(|| {
             self.system(app).map(|_| Installed {
@@ -825,6 +858,7 @@ impl Linux {
         let ours = match kind {
             Kind::AppImage => self.appimage(app).file,
             Kind::Grabbit => self.grabbit_program(),
+            Kind::Backseat => self.backseat_program(),
         };
         if !ours.is_file() && self.system(app).is_some() {
             return Err(format!(
@@ -835,6 +869,7 @@ impl Linux {
         match kind {
             Kind::AppImage => self.install_appimage(app, file, version, keep),
             Kind::Grabbit => self.install_grabbit(app, file, version, keep),
+            Kind::Backseat => self.install_backseat(app, file, version),
         }
     }
 
@@ -1038,7 +1073,7 @@ impl Linux {
         let work = self.work()?;
         let unpacked = work.path().join("files");
         fs::create_dir(&unpacked).map_err(fail("create", &unpacked))?;
-        unpack(file, &unpacked)?;
+        unpack(&name(app), file, &unpacked)?;
         let entries: Vec<PathBuf> = fs::read_dir(&unpacked)
             .map_err(fail("read", &unpacked))?
             .flatten()
@@ -1152,6 +1187,155 @@ impl Linux {
         Ok(())
     }
 
+    fn backseat_program(&self) -> PathBuf {
+        self.bin().join("backseat")
+    }
+
+    fn backseat_unit(&self) -> PathBuf {
+        self.config.join("systemd/user").join(BACKSEAT_UNIT)
+    }
+
+    fn backseat_entry(&self) -> PathBuf {
+        self.data.join("applications/backseat-pair.desktop")
+    }
+
+    fn backseat_installed(&self, app: &CatalogApp) -> Result<Option<Installed>> {
+        let program = self.backseat_program();
+        if !program.is_file() {
+            return Ok(None);
+        }
+        let hash = sha256(&program)?;
+        let record = self.record(app);
+        Ok(Some(Installed {
+            // A copy put there by the download's own script has no known version.
+            version: (record.sha256 == hash).then_some(record.version),
+            sha256: Some(hash),
+            ..Installed::default()
+        }))
+    }
+
+    fn systemctl(&self, args: &[&str]) -> Result<()> {
+        let mut command = Command::new(&self.systemctl);
+        command.arg("--user").args(args);
+        match run(&mut command, Duration::from_secs(30)) {
+            Ok((status, _)) if status.success() => Ok(()),
+            Ok((status, output)) => Err(output
+                .lines()
+                .last()
+                .map_or_else(|| status.to_string(), str::to_string)),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    /// Does what the download's `install.sh` does, without running it: that one
+    /// may ask for a password, which Orbit cannot answer.
+    fn install_backseat(&self, app: &CatalogApp, file: &Path, version: &str) -> Result<()> {
+        let missing: Vec<&str> = BACKSEAT_NEEDS
+            .iter()
+            .filter(|(program, _)| !self.path.iter().any(|dir| dir.join(program).is_file()))
+            .map(|(_, package)| *package)
+            .collect();
+        if !missing.is_empty() {
+            return Err(format!(
+                "Backseat needs {}. Install it with your system's package manager, then press Try again. Nothing was changed.",
+                missing.join(", ")
+            ));
+        }
+        let work = self.work()?;
+        unpack(&name(app), file, work.path())?;
+        let top = work.path().join("backseat");
+        let parts = [
+            "backseat",
+            "backseat-pair",
+            "backseat.service",
+            "backseat-pair.desktop",
+        ];
+        if !parts.iter().all(|part| top.join(part).is_file()) {
+            return Err("The Backseat download is incomplete. Try the update again later.".into());
+        }
+        let program = self.backseat_program();
+        let pair = with_suffix(&program, "-pair");
+        let exec = desktop_exec(&pair)?;
+        let entry = fs::read_to_string(top.join("backseat-pair.desktop"))
+            .map_err(fail("read", file))?
+            .replace("@BIN@", &exec);
+        let new_hash = sha256(&top.join("backseat"))?;
+        for (part, target, mode) in [
+            ("backseat", &program, 0o755),
+            ("backseat-pair", &pair, 0o755),
+            ("backseat.service", &self.backseat_unit(), 0o644),
+        ] {
+            let source = top.join(part);
+            let mut source = File::open(&source).map_err(fail("read", &source))?;
+            place(&mut source, target, mode)?;
+        }
+        place(&mut entry.as_bytes(), &self.backseat_entry(), 0o644)?;
+        self.write_record(
+            app,
+            &Record {
+                version: version.to_string(),
+                sha256: new_hash,
+                previous: None,
+            },
+        )?;
+        self.systemctl(&["daemon-reload"])
+            .and_then(|()| self.systemctl(&["enable", BACKSEAT_UNIT]))
+            .and_then(|()| self.systemctl(&["restart", BACKSEAT_UNIT]))
+            .map_err(|why| {
+                format!("Backseat is installed but did not start ({why}). Log out and in again, then open it.")
+            })
+    }
+
+    fn remove_backseat(&self) -> Result<()> {
+        // It may already be stopped, or never have been enabled.
+        if let Err(error) = self.systemctl(&["disable", "--now", BACKSEAT_UNIT]) {
+            eprintln!("{error}");
+        }
+        let program = self.backseat_program();
+        for path in [
+            &with_suffix(&program, "-pair"),
+            &program,
+            &self.backseat_unit(),
+            &self.backseat_entry(),
+        ] {
+            delete(path)?;
+        }
+        if let Err(error) = self.systemctl(&["daemon-reload"]) {
+            eprintln!("{error}");
+        }
+        Ok(())
+    }
+
+    /// Backseat has no window: opening it shows the code that pairs a phone.
+    fn pair_backseat(&self, app: &CatalogApp) -> Result<()> {
+        let pair = with_suffix(&self.backseat_program(), "-pair");
+        if !pair.is_file() {
+            return Err(format!("{} is not installed. Install it first.", name(app)));
+        }
+        let found = TERMINALS.iter().find_map(|(terminal, args)| {
+            let at = self
+                .path
+                .iter()
+                .map(|dir| dir.join(terminal))
+                .find(|p| p.is_file())?;
+            Some((at, *args))
+        });
+        let Some((terminal, args)) = found else {
+            return Err(format!(
+                "Orbit found no terminal to show the pairing code in. Run {} in one.",
+                pair.display()
+            ));
+        };
+        let mut command = Command::new(terminal);
+        command.args(args).arg(&pair).current_dir(&self.home);
+        launch(&mut command).map_err(|why| {
+            format!(
+                "The terminal did not start ({why}). Run {} in one.",
+                pair.display()
+            )
+        })
+    }
+
     fn open(&self, app: &CatalogApp) -> Result<()> {
         self.start(app, &[])
     }
@@ -1169,11 +1353,12 @@ impl Linux {
         let ours = match kind {
             Kind::AppImage => self.appimage(app).file,
             Kind::Grabbit => self.grabbit_program(),
+            Kind::Backseat => return self.pair_backseat(app),
         };
         let mut command = if ours.is_file() {
             match kind {
-                Kind::AppImage => Command::new(&ours),
                 Kind::Grabbit => self.grabbit_command(&ours),
+                _ => Command::new(&ours),
             }
         } else {
             match self.system(app) {
@@ -1213,6 +1398,8 @@ impl Linux {
         let target = match kind {
             Kind::AppImage => self.appimage(app).file,
             Kind::Grabbit => self.grabbit_data().join("app"),
+            // A service, not an app with a window: installing restarts it.
+            Kind::Backseat => return Vec::new(),
         };
         let Ok(target) = target.canonicalize() else {
             return Vec::new();
@@ -1241,6 +1428,7 @@ impl Linux {
                 .and_then(|t| t.strip_suffix(" (deleted)"))
                 .map_or_else(|| exe.clone(), PathBuf::from);
             match kind {
+                Kind::Backseat => {}
                 Kind::Grabbit => {
                     if exe.starts_with(&target) {
                         inside.push(pid);
@@ -1302,6 +1490,7 @@ impl Linux {
         let ours = match kind {
             Kind::AppImage => self.appimage(app).file,
             Kind::Grabbit => self.grabbit_program(),
+            Kind::Backseat => self.backseat_program(),
         };
         if !ours.is_file() && self.system(app).is_some() {
             return Err(format!(
@@ -1336,6 +1525,7 @@ impl Linux {
                 }
             }
             Kind::Grabbit => self.remove_grabbit()?,
+            Kind::Backseat => self.remove_backseat()?,
         }
         delete(&self.store(app))
     }
@@ -1383,7 +1573,7 @@ impl Linux {
                 self.grabbit_program().is_file()
                     && self.store(app).join("previous/app/grabbit").is_file()
             }
-            Err(_) => false,
+            Ok(Kind::Backseat) | Err(_) => false,
         }
     }
 
@@ -1412,6 +1602,8 @@ impl Linux {
                 self.restore_grabbit(&previous)?;
                 delete(&previous)?;
             }
+            // `has_previous` is never true for it.
+            Kind::Backseat => {}
         }
         let (version, sha256) = record.previous.unwrap_or_default();
         self.write_record(
@@ -1447,6 +1639,8 @@ mod tests {
             config: home.join(".config"),
             runtime: None,
             root: dir.path().join("root"),
+            path: vec![dir.path().join("tools")],
+            systemctl: dir.path().join("systemctl"),
             home,
         };
         Temp { dir, linux }
@@ -1929,7 +2123,7 @@ echo "{\"path\": \"$data/grabbit-host\"}" >"$XDG_CONFIG_HOME/chromium/NativeMess
             archive(&tar, entries);
             let into = dir.path().join(format!("out{number}"));
             fs::create_dir(&into).unwrap();
-            assert!(unpack(&tar, &into).is_err(), "case {number}");
+            assert!(unpack("Grabbit", &tar, &into).is_err(), "case {number}");
         }
         assert!(!dir.path().join("escape").exists());
     }
@@ -2002,5 +2196,83 @@ echo "{\"path\": \"$data/grabbit-host\"}" >"$XDG_CONFIG_HOME/chromium/NativeMess
             error.contains("libfuse.so.2 is missing") && error.contains("pacman"),
             "{error}"
         );
+    }
+
+    fn backseat_download(dir: &Path, version: &str) -> PathBuf {
+        let path = dir.join(format!("backseat-{version}.tar.gz"));
+        let program = format!("#!/bin/sh\n# {version}\n");
+        archive(
+            &path,
+            &[
+                ("backseat/backseat", &program, false),
+                ("backseat/backseat-pair", "#!/bin/sh\n", false),
+                ("backseat/backseat.service", "[Service]\n", false),
+                ("backseat/backseat-pair.desktop", "Exec=@BIN@\n", false),
+            ],
+        );
+        path
+    }
+
+    #[test]
+    fn backseat_installs_updates_and_removes() {
+        let Temp { dir, linux } = temp();
+        let app = app("backseat");
+        let log = dir.path().join("calls");
+        write(
+            &linux.systemctl,
+            &format!("#!/bin/sh\necho \"$*\" >> '{}'\n", log.display()),
+            0o755,
+        );
+        let one = backseat_download(dir.path(), "0.1.0");
+
+        let error = linux.install(&app, &one, "0.1.0", true).unwrap_err();
+        assert!(error.contains("ffmpeg, pipewire, wireplumber"), "{error}");
+        assert!(!exists(&linux.backseat_program()));
+        for (program, _) in BACKSEAT_NEEDS {
+            write(&dir.path().join("tools").join(program), "", 0o755);
+        }
+
+        linux.install(&app, &one, "0.1.0", true).unwrap();
+        assert_eq!(version(&linux, &app).as_deref(), Some("0.1.0"));
+        assert!(linux.backseat_unit().is_file());
+        let entry = fs::read_to_string(linux.backseat_entry()).unwrap();
+        assert!(
+            entry.starts_with("Exec=\"") && !entry.contains("@BIN@"),
+            "{entry}"
+        );
+        assert_eq!(
+            fs::read_to_string(&log).unwrap(),
+            "--user daemon-reload\n--user enable backseat.service\n--user restart backseat.service\n"
+        );
+        assert!(linux.processes(&app).is_empty() && !linux.has_previous(&app));
+
+        // Opening it shows the pairing code in a terminal.
+        assert!(linux.open(&app).unwrap_err().contains("no terminal"));
+        let shown = dir.path().join("shown");
+        write(
+            &dir.path().join("tools/kitty"),
+            &format!("#!/bin/sh\necho \"$1\" > '{}'\n", shown.display()),
+            0o755,
+        );
+        linux.open(&app).unwrap();
+        assert!(fs::read_to_string(&shown)
+            .unwrap()
+            .ends_with("backseat-pair\n"));
+
+        let two = backseat_download(dir.path(), "0.1.1");
+        linux.install(&app, &two, "0.1.1", true).unwrap();
+        assert_eq!(version(&linux, &app).as_deref(), Some("0.1.1"));
+
+        // Put there by hand with the download's script: installed, version unknown.
+        write(&linux.backseat_program(), "#!/bin/sh\n# other\n", 0o755);
+        let found = linux.installed(&app).unwrap().unwrap();
+        assert_eq!(found.version, None);
+
+        let paired = linux.data.join("phone-remote/identity");
+        write(&paired, "phones", 0o600);
+        linux.remove(&app).unwrap();
+        assert!(linux.installed(&app).unwrap().is_none());
+        assert!(!linux.backseat_unit().exists() && !linux.backseat_entry().exists());
+        assert!(paired.is_file());
     }
 }

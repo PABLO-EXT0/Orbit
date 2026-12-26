@@ -25,6 +25,7 @@ const ART = {
   boxcar: { what: 'Send photos, videos and files', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
   underpass: { what: 'Your own VPN', runs: 'Android and Linux', icon: 'png', shots: [] },
   sweep: { what: 'Storage cleaner', runs: 'Android and Linux', icon: 'png', shots: [] },
+  backseat: { what: 'Your phone as a remote for the laptop', runs: 'Android and Linux', icon: 'png', shots: [] },
 };
 const art = id => Object.hasOwn(ART, id) ? ART[id] : null;
 const planet = (app, size) => h('span', { class: 'planet art', style: { '--c': cleanColor(app.color), ...(size && { width: size + 'px', height: size + 'px' }) } });

@@ -1,7 +1,7 @@
 {
   "format": "orbit-catalog",
-  "serial": 6,
-  "updated": "2026-12-25",
+  "serial": 7,
+  "updated": "2026-12-26",
   "apps": [
     {
       "id": "vortexmc",
@@ -278,6 +278,32 @@
           "cert_sha256": "4730aced9c97ba3b4e5dd01dee732f2521365698e46ccaddfc97531039142005",
           "min_sdk": 30,
           "remove_note": "Anything still in Sweep's bin stays on the phone, hidden, and keeps taking space. To avoid that, empty the bin in Sweep first."
+        }
+      }
+    },
+    {
+      "id": "backseat",
+      "name": "Backseat",
+      "color": "#f3cf63",
+      "what": "Your phone as a remote for the laptop",
+      "repo": "PABLO-EXT0/Backseat",
+      "tag": "^backseat-v(\\d+\\.\\d+\\.\\d+)$",
+      "feed": {
+        "kind": "tauri",
+        "url": "https://raw.githubusercontent.com/PABLO-EXT0/Backseat/refs/heads/feed/latest.json",
+        "minisign": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDAzRUZBMDNERUI0RTM1NTkKUldSWk5VN3JQYUR2QTBUbnY3Z2EwUy9ScUlVWkREYWlGRlVnUlRnZ0hEMFZoRXdlMXpESk11WFQK"
+      },
+      "platforms": {
+        "linux-x64": {
+          "key": "linux-x86_64",
+          "kind": "backseat-tar"
+        },
+        "android": {
+          "key": "android-aarch64",
+          "kind": "apk",
+          "package": "space.vortexmc.backseat",
+          "cert_sha256": "f38b588d94399954b39092a604fd935d4b34ae6a191667bf2ea63402320b21ca",
+          "min_sdk": 33
         }
       }
     }
