@@ -1053,6 +1053,96 @@ const make = {
     });
     return { r: 2.75, p: P };
   },
+  // Backseat's window seat: a silver porthole on the dusk, clouds going by (MOVE's 23), and a little yellow plane that
+  // flies a loop out in front of it, leaving a trail (MOVE's 10).
+  backseat() {
+    const W = 1.45,
+      H = 1.95,
+      R = 1.25,
+      // half the window's width at a height: straight sides, round corners
+      half = y => {
+        const d = Math.max(0, Math.abs(y) - (H - R));
+        return W - R + Math.sqrt(Math.max(0, R * R - d * d));
+      },
+      // once round the window's edge, q from 0 to 1, grown by g
+      edge = (q, g) => {
+        const sx = W - R,
+          sy = H - R,
+          r = R + g,
+          arc = (PI / 2) * r;
+        let l = q * (4 * sx + 4 * sy + 4 * arc);
+        for (let side = 0; side < 4; side++) {
+          const len = 2 * (side % 2 ? sx : sy),
+            turn = (side * PI) / 2,
+            [hx, hy] = side % 2 ? [sy, sx] : [sx, sy],
+            c = C(turn),
+            s = S(turn),
+            out = (x, y, nx, ny) => [x * c - y * s, x * s + y * c, nx * c - ny * s, nx * s + ny * c];
+          if (l < len) return out(hx + r, l - len / 2, 1, 0);
+          l -= len;
+          if (l < arc) return out(hx + C(l / r) * r, hy + S(l / r) * r, C(l / r), S(l / r));
+          l -= arc;
+        }
+        return [W + g, 0, 1, 0];
+      },
+      around = 4 * (W - R) + 4 * (H - R) + TAU * R,
+      frame = (g, r, z, col, o = {}) => ({
+        A: around * TAU * r,
+        ...o,
+        f: (u, v) => {
+          const [x, y, nx, ny] = edge(u, g),
+            b = v * TAU,
+            n = [nx * C(b), ny * C(b), S(b)];
+          return [[x + n[0] * r, y + n[1] * r, z + n[2] * r], n, pc(col, u)];
+        },
+      }),
+      sky = y => {
+        const k = (y + H) / (2 * H),
+          stops = [hex('#e59a72'), hex('#c9785a'), hex('#1d5563'), hex('#0b2230')],
+          at = [0, 0.26, 0.55, 1];
+        let i = 0;
+        while (i < 2 && k > at[i + 1]) i++;
+        return mx(stops[i], stops[i + 1], Math.max(0, Math.min(1, (k - at[i]) / (at[i + 1] - at[i]))));
+      };
+    const P = [
+      {
+        A: 4 * W * H * 0.93,
+        f: (u, v) => {
+          const y = (v - 0.5) * 2 * H,
+            x = (u - 0.5) * 2 * half(y);
+          return [[x, y, -0.25], [0, 0, 1], sky(y)];
+        },
+      },
+      frame(0.3, 0.2, -0.3, hex('#55575e')),
+      frame(0.03, 0.14, -0.02, hex('#d5dadb'), { d: 1.4 }),
+      ball([0.62, 0.95, -0.2], 0.27, d => hex(Math.hypot(d[0] + 0.3, d[1] - 0.2) < 0.3 || Math.hypot(d[0] - 0.35, d[1] + 0.35) < 0.26 ? '#ecd3a4' : '#ffeecb'), { s: [1, 1, 0.35], d: 2 }),
+      ...[[-0.95, 0.85], [-0.45, 1.35], [-0.25, 0.7], [0.2, 1.55], [-0.85, 0.3], [1.0, 0.35], [0.15, 0.4], [-0.1, 1.15]]
+        .map(([x, y], i) => ball([x, y, -0.2], i % 3 ? 0.028 : 0.042, hex('#fff1d6'), { d: 5 })),
+    ];
+    // three rows of clouds, farthest first: a puff is measured from its own middle, its fourth number is row + start
+    [['#c98a76', -0.55, -0.16, 3], ['#9a6c66', -0.98, -0.02, 3], ['#45535c', -1.42, 0.12, 2]].forEach(([col, y, z, many], row) => {
+      for (let i = 0; i < many; i++) {
+        const a = row + fr(i / many + row * 0.19);
+        for (const [dx, dy, r] of [[0, 0.02, 0.24], [-0.27, -0.06, 0.17], [0.27, -0.07, 0.18]])
+          P.push({ ...ball([dx, y + dy, z], r, d => ml(hex(col), 0.9 + 0.2 * Math.max(0, d[1])), { s: [1, 0.72, 0.3] }), A: 4 * PI * r * r * 0.45, k: 23, a });
+      }
+    });
+    // the plane, nose towards +x
+    const gold = hex('#f3cf63'),
+      coral = hex('#ff8d6b'),
+      steel = hex('#c4ccd0');
+    for (const q of [
+      ball([0, 0, 0], 0.15, d => (d[1] > 0.1 && d[1] < 0.5 && Math.abs(d[2]) > 0.6 && fr(d[0] * 3.2) < 0.5 ? hex('#14333d') : gold), { s: [3.1, 1, 1] }),
+      box(0.26, 0.04, 1.05, gold, 0.02, -0.04, 0),
+      box(0.16, 0.035, 0.42, gold, -0.4, 0.04, 0),
+      box(0.17, 0.3, 0.045, coral, -0.4, 0.2, 0),
+      ball([0.05, -0.12, 0.28], 0.065, steel, { s: [1.8, 1, 1] }),
+      ball([0.05, -0.12, -0.28], 0.065, steel, { s: [1.8, 1, 1] }),
+    ])
+      P.push({ ...q, d: 2.2, k: 10, a: 0 });
+    for (let i = 0; i < 12; i++) P.push({ ...ball([-0.45, 0, 0], 0.055 - i * 0.0032, hex('#fff0c8')), d: 1.6, k: 10, a: 0.05 + i * 0.075 });
+    return { r: 2.75, p: P };
+  },
   plain() {
     const g = (w, h) => box(w, h, 0.62, p => ml([176, 184, 198], Math.abs(p[2]) > 0.3 ? 1.12 : 0.86), 0, 0, 0);
     return { r: 2.5, p: [g(2.7, 0.78), { ...g(0.78, 2.7) }, torus(2.2, 0.05, [190, 197, 210], { k: 24, a: 0.3, d: 1.5 })] };
@@ -1061,7 +1151,7 @@ const make = {
 const cache = {};
 // How far each planet reaches from its middle, so that all of them can be drawn at the same size.
 
-export const RADIUS = { orbit: 4.35, vortexmc: 3, ledger: 2.75, cueform: 2.7, grabbit: 2.65, vidsize: 2.75, lastgig: 2.85, boxcar: 2.62, sleeve: 2.75, underpass: 2.75, sweep: 2.75, plain: 2.5 };
+export const RADIUS = { orbit: 4.35, vortexmc: 3, ledger: 2.75, cueform: 2.7, grabbit: 2.65, vidsize: 2.75, lastgig: 2.85, boxcar: 2.62, sleeve: 2.75, underpass: 2.75, sweep: 2.75, backseat: 2.75, plain: 2.5 };
 
 // cols by rows pieces for one planet, in reading order, so that shapes flow into each other.
 export function gen(kind, cols, rows, slot) {
@@ -1139,6 +1229,9 @@ vec3 obj(vec4 q,vec4 m,out vec3 n,out int g){int w=int(q.w+.5);g=w/32;int k=w-g*
  else if(k==20){float A=t*.45;p+=vec3(cos(A)*a,.75+sin(A*2.)*.3,sin(A)*a);b=false;}
  else if(k==21){float A=sin(t*1.8)*(.4+e*.16),c=cos(A),d=sin(A);mat2 R=mat2(c,d,-d,c);p.xy=R*p.xy+vec2(0.,1.95);p.z-=.35;n.xy=R*n.xy;}
  else if(k==22){float A=6.28319*(a+t*(.022+e*.04));p=ry(p,-A);n=ry(n,-A);p+=vec3(cos(A)*1.99,-.7,sin(A)*1.99);}
+ else if(k==10){float A=t*.6-a,vx=-sin(A)*1.75,vy=cos(2.*A)*.7,vz=cos(A)*.5,w=-atan(vz,vx),h=atan(vy,length(vec2(vx,vz))),c=cos(h),d=sin(h),l=.35+e*sin(t*3.-a*4.)*.7;
+ p.yz=mat2(cos(l),sin(l),-sin(l),cos(l))*p.yz;n.yz=mat2(cos(l),sin(l),-sin(l),cos(l))*n.yz;p.xy=mat2(c,d,-d,c)*p.xy;n.xy=mat2(c,d,-d,c)*n.xy;p=ry(p,w)+vec3(cos(A)*1.75,.15+sin(2.*A)*.35,.8+sin(A)*.5);n=ry(n,w);}
+ else if(k==23){float s=fract(fract(a)+t*(.035+floor(a)*.028));float f=smoothstep(0.,.16,s)*smoothstep(1.,.84,s);float y=-.55-.43*floor(a);p=vec3(p.x*f+(.5-s)*(2.3-floor(a)*.3),y+(p.y-y)*f,p.z);}
  else if(k>=24){p=TL[k-24]*ry(p,t*a);n=TL[k-24]*ry(n,t*a);b=false;}
  if(b){p=B[g]*p;n=B[g]*n;}n=G[g]*n;return G[g]*p*s.z;}`;
 
@@ -1154,6 +1247,7 @@ export const TURN = {
   sleeve: t => [-0.08, Math.sin(t * 0.3) * 0.22 - 0.06, 0],
   underpass: t => [0.5, Math.sin(t * 0.25) * 0.55 - 0.15, 0],
   sweep: t => [0.5, Math.sin(t * 0.27) * 0.5 - 0.3, 0],
+  backseat: t => [0.04, Math.sin(t * 0.27) * 0.17, -0.03],
   plain: t => [0, Math.sin(t * 0.6) * 0.6, 0],
 };
 // All planets at once, sharing the pieces: `counts` says how many planets each row holds.
