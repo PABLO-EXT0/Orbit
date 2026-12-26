@@ -29,6 +29,11 @@ class MainActivity : TauriActivity() {
 
   // Follow the system font size, but only as far as the home screen has room for
   override fun onWebViewCreate(webView: WebView) {
+    // No side bars, edge stretch or pinch zoom, so it behaves like an app.
+    webView.overScrollMode = View.OVER_SCROLL_NEVER
+    webView.isVerticalScrollBarEnabled = false
+    webView.isHorizontalScrollBarEnabled = false
+    webView.settings.setSupportZoom(false)
     webView.settings.textZoom = (resources.configuration.fontScale * 100).roundToInt().coerceAtMost(115)
   }
 }
