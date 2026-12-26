@@ -56,7 +56,6 @@
 .screen nav{position:absolute;z-index:6;display:flex}
 .screen nav button{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;min-height:46px;padding:0 18px;font-weight:600}
 .screen .badge{position:absolute;font:700 12px/18px var(--body);min-width:18px;text-align:center;border-radius:9px;background:var(--hot,#ff5a3c);color:var(--hot-ink,#fff);top:3px;left:31px;padding:0 5px}.badge:empty{display:none}
-.phone nav{left:0;right:0;bottom:0;height:72px;padding:0 10px 6px}.phone nav button{flex:1;flex-direction:column;gap:2px;font-size:13px}.screen.phone .badge{left:calc(50% + 6px);top:4px}
 .screen .back{position:absolute;z-index:7;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--soft-ink,var(--ink));left:20px;top:20px}
 .screen:not([data-view=app]) .back{display:none}
 .phone .back{left:14px;top:14px}

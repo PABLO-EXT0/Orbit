@@ -22,7 +22,7 @@ This file is the source of truth for the build. The working mockup is in `mockup
 ## Screens
 | Screen | What it does |
 |---|---|
-| Home | The device in the middle, one world per app. Installed apps ride the near ring, others the far ring. Apps not made for this device are grey. A yellow label means an update. Click a world for its page. |
+| Map (home) | Orbit's golden planet in the middle and each app at its own place around it (ui/map.js). Apps not installed or not made for this device are pale. A gold label means an update. Filters by category, search, and a pause for the motion. Click a planet for its page; wind the ring round Orbit to check for updates. |
 | App page | Install, Update, Open, Remove, installed and newest version, size, notes for the last five versions, one picture |
 | Updates | What is out, what changed, Update one or all, recent installs |
 | Settings | Daily check, ask above 100 MB, Wi-Fi only (phone), keep the previous version (PC), update on its own, one notification, Check now, Orbit's version |
