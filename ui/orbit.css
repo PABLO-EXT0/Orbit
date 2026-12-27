@@ -38,9 +38,7 @@
 .screen .head-act .refresh{width:46px;height:46px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--soft)}
 
 /* How things stand, in words: under the name on the left */
-.screen.orbit .hud{left:var(--pad);top:calc(var(--head-h) - 6px);width:230px;pointer-events:none}
 .screen.orbit .hud button{pointer-events:auto}
-.screen.orbit .hud h1{font-size:22px;letter-spacing:-.025em}.screen.orbit .hud p{margin:5px 0 0;font-size:13.5px;color:var(--muted)}
 
 /* The footer: which apps to show, and whether things move */
 .screen.orbit .bottom{position:absolute;z-index:8;left:0;right:0;bottom:0;height:var(--foot-h);padding:0 var(--pad);display:flex;align-items:center;justify-content:center;transition:opacity .3s}
@@ -82,8 +80,6 @@
 .orbit:not(.calm) .w:hover>img{transform:scale(1.08) rotate(-4deg)}
 
 /* Pages */
-.orbit.pc .panel{right:0;top:0;bottom:0;width:470px;padding:64px 48px 40px 10px}
-.orbit.pc:is([data-view=updates],[data-view=settings]) .panel{left:0;width:auto;top:var(--head-h);padding:8px max(var(--pad),calc(50% - 340px)) 40px}
 
 /* The search sheet */
 .sheet.search{place-items:start center;padding-top:11vh}.screen .sheet.search .card{width:min(520px,100%);padding:14px}
@@ -100,22 +96,13 @@
 .orbit.phone .tools{gap:2px}
 .screen.orbit.phone .acts .act{min-height:36px;padding:0 13px;font-size:13px}
 .screen.orbit.phone .acts .all~.act{display:none}
-.screen.orbit.phone nav{top:66px;bottom:auto;right:auto;width:max-content;height:48px;padding:3px}
-.screen.orbit.phone nav button{flex:none;flex-direction:row;min-height:40px;padding:0 15px;gap:7px;font-size:14px}
-.screen.orbit.phone .hud{left:var(--pad);right:var(--pad);top:var(--head-h);width:auto;text-align:center}
-.screen.orbit.phone .hud h1{font-size:17px}
-.screen.orbit.phone .hud p{margin:2px 0 0;font-size:12.5px;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .screen.orbit.phone .bottom{justify-content:flex-start;padding:0}
 .screen.orbit.phone .filters{margin-inline:auto;gap:2px;padding:4px 10px}
 .screen.orbit.phone .filters button{padding:0 12px;font-size:13.5px}.screen.orbit.phone .filters svg{display:none}
 .screen.orbit.phone .bottom .motion{position:static;margin-right:8px}
 .orbit.phone .tag{left:calc(-64px + var(--x));width:128px}
 .orbit.phone .tag b{font-size:14.5px}.orbit.phone .tag span{font-size:12px;text-wrap:balance}.orbit.phone .core .tag{left:-90px;width:180px}.orbit.phone .core .tag b{font-size:21px}
-.orbit.phone .panel{inset:var(--head-h) 0 0;padding:8px 20px 24px}.orbit.phone[data-view=app] .panel{top:min(318px,40%);padding-top:4px}
-@media(max-width:374px){.orbit.phone .brand b{display:none}}
-@media(min-width:700px) and (max-width:900px){.orbit.pc .brand b{display:none}.screen.orbit.pc nav button{padding:0 13px}.screen.orbit.pc .filters button{padding:0 10px;font-size:13.5px}.screen.orbit.pc .filters svg{display:none}}
 @media(max-height:660px){.orbit.pc{--head-h:70px;--foot-h:60px}}
-@media(max-width:1100px){.orbit.pc.fill:not([data-view=app]) .hud{width:190px}.orbit.pc.fill[data-view=app] .panel{width:400px;padding-right:24px}}
 /* The screen fills the window. Below 700 px wide it is the phone version. */
 body{margin:0;background:#070914;overflow:hidden}
 .screen.fill{width:100vw;height:100vh;height:100dvh}
