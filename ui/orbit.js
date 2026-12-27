@@ -1,114 +1,89 @@
-/* The Map: Orbit itself in the middle, every app at its own place around it (map.js). The living 3D planets are
-   in scene/ (WebGL). The still pictures below stand in where that cannot run, and for people who ask for less
-   motion. */
-const Stills = (() => {
-  function mount(s) {
-    s.stills.replaceChildren(h('svg', { class: 'rings' }),
-      h('button', { class: 'core' }, h('img', { class: 'art', src: 'img/world-orbit.webp', alt: '', draggable: 'false' }), h('span', { class: 'tag' }, h('b', null, 'Orbit'), h('span'))));
-    s.o = { worlds: new Map() };
-    new ResizeObserver(() => { if (!s.stills.hidden) place(s); }).observe(s.el);
-  }
-  function world(s, app) {
-    const image = art(app.id) ? h('img', { class: 'art', src: `img/world-${app.id}.webp`, alt: '', draggable: 'false' }) : planet(app);
-    const el = h('button', { class: 'w', 'data-do': 'app', 'data-id': app.id }, image,
-      h('svg', { viewBox: '0 0 36 36', 'aria-hidden': 'true' }, h('circle', { cx: 18, cy: 18, r: 17 }), h('circle', { class: 'go', 'data-p': app.id, cx: 18, cy: 18, r: 17, pathLength: 100 })),
-      h('span', { class: 'tag' }, h('b', null, app.name), h('span')));
-    s.stills.append(el);
-    return el;
-  }
-  function sync(s) {
-    if (!s.o) mount(s);
-    const { apps, device } = s.snap, seen = new Set();
-    for (const app of apps) {
-      seen.add(app.id);
-      const el = s.o.worlds.get(app.id) ?? world(s, app);
-      s.o.worlds.set(app.id, el);
-      const text = line(app, device, s.progress[app.id]), tag = el.querySelector('.tag > span');
-      el.className = `w ${app.status} ${s.app === app.id ? 'me' : ''}`;
-      el.style.setProperty('--c', cleanColor(app.color));
-      el.querySelector('b').textContent = app.name;
-      tag.textContent = text;
-      if (app.status === 'busy') tag.dataset.pt = app.id; else delete tag.dataset.pt;
-      el.setAttribute('aria-label', `${app.name}, ${text}`);
-      el.inert = s.el.dataset.view !== 'home' && s.app !== app.id;
-    }
-    for (const [id, el] of s.o.worlds) if (!seen.has(id)) { el.remove(); s.o.worlds.delete(id); }
-    centre(s, s.stills.querySelector('.core'));
-    place(s);
-  }
-  function place(s) {
-    const box = s.chartRect(), p = Chart.plan(box.w, box.h, s.snap.apps.map(a => a.id), inGroup(s.snap.apps, s.group));
-    Chart.draw(s.stills.querySelector('.rings'), p, box.x, box.y);
-    const at = (el, spot) => {
-      el.hidden = !spot;
-      if (!spot) return;
-      el.style.transform = `translate(${(box.x + spot.x).toFixed(1)}px,${(box.y + spot.y).toFixed(1)}px)`;
-      el.style.setProperty('--R', spot.r.toFixed(1) + 'px'); el.style.setProperty('--drop', spot.drop.toFixed(1) + 'px');
-    };
-    for (const [id, el] of s.o.worlds) {
-      if (s.app === id) {
-        const pc = s.layout === 'pc', W = s.el.clientWidth, H = s.el.clientHeight, r = pc ? Math.min(W * .19, H * .33) : Math.min(W * .32, 110, H * .14);
-        at(el, { x: (pc ? W * .288 : W / 2) - box.x, y: (pc ? H * .46 : Math.min(172, H * .215)) - box.y, r, drop: r });
-      } else at(el, p.spots.get(id));
-    }
-    at(s.stills.querySelector('.core'), p.core);
-  }
-  return { sync };
-})();
-
-/* The planet in the middle is Orbit: what runs it, a press to check, or to update Orbit when a new one is out */
-function centre(s, el) {
-  const { device, orbit_version, orbit_update, online } = s.snap, news = orbit_update && online;
-  const text = news ? `${orbit_update} is ready` : `${device === 'pc' ? 'This PC' : 'This phone'} · ${orbit_version}`;
-  el.dataset.do = news ? 'self' : 'check';
-  el.classList.toggle('update', !!news);
-  el.querySelector('.tag > span').textContent = text;
-  el.setAttribute('aria-label', news ? `Orbit, ${text}. Update Orbit` : `Orbit, ${text}. Check for new versions`);
-}
-
-/* What the screen talks to: the living scene when it can run, the stills otherwise */
+// The cover and app list consume the same signed catalog and native actions as Updates.
 const Home = (() => {
-  let make, live = null, screen = null, lost = false;
-  let broken = location.search === '?flat'; // the app reloads like this after the page crashed
-  const layer = (s, name) => s[name] ?? (s[name] = s.scene.appendChild(h('div', { class: 'layer ' + name })));
-  function fail(error) {
-    console.warn('The 3D scene stopped, showing still pictures.', error);
-    broken = true; try { live?.destroy(); } catch { /* it is already broken */ }
-    live = null; screen?.sync();
-  }
-  const hooks = { fail, lost() { lost = true; live?.reset(); screen?.sync(); }, restored() { lost = false; screen?.sync(); } };
-  function wantsLive(s) {
-    if (broken || lost || REDUCED.matches || !make) return false;
-    if (!live) try { live = make(layer(s, 'living'), hooks); } catch (e) { fail(e); }
-    return !!live;
-  }
-  function sync(s) {
-    screen = s;
-    // The scene is a module, which runs after this file. Wait for it, so the stills do not flash first.
-    if (!make && !broken && document.readyState !== 'complete') return;
-    const on = wantsLive(s);
-    s.el.classList.toggle('live', on);
-    if (s.living) { s.living.hidden = !on; s.living.inert = !on; }
-    if (on) {
-      if (s.stills) { s.stills.hidden = true; s.stills.inert = true; }
-      try { live.sync(s); } catch (e) { fail(e); }
-    } else {
-      live?.reset(); s.el.classList.remove('asking');
-      const still = layer(s, 'stills');
-      still.hidden = false; still.inert = false;
-      Stills.sync(s);
-    }
-  }
-  addEventListener('load', () => screen?.snap && screen.sync());
-  REDUCED.addEventListener?.('change', () => screen?.snap && screen.sync());
-  const on = () => screen?.el.classList.contains('live') ? live : null;
-  return {
-    sync,
-    turn(s) { if (s.el.classList.contains('live')) live?.turn(); },
-    use(factory) { make = factory; if (screen?.snap) screen.sync(); },
-    kick: id => on()?.kick(id),
-    answer: report => on()?.answer(report),
-    asking: () => on()?.asking() ?? null,
-    settled: () => on()?.settled() ?? Promise.resolve(),
+  const covers = {
+    boxcar: ['#94e3bb','File transfer','Send files over your own Wi-Fi link.'],
+    cueform: ['#ffcb82','Music player','Stream music with synced lyrics.'],
+    ledger: ['#ffae79','Daily planner','Plan your alarms, routine and budget.'],
+    underpass: ['#85e4c4','Personal VPN','Connect to your own VPN server.'],
+    vortexmc: ['#ffab79','Minecraft launcher','Launch Minecraft with your favorite mods.'],
+    sleeve: ['#ffb8d5','Photo album','Browse your memories one day at a time.'],
+    yardshift: ['#ffbf68','Truck dispatch','Match drivers, trucks and routes.'],
+    sweep: ['#ffb8af','Disk cleaner','Find large files and reclaim space.'],
+    grabbit: ['#e4acff','Video downloader','Download videos and entire playlists.'],
+    vidsize: ['#88e2d6','Video compressor','Shrink videos and keep the originals.'],
+    backseat: ['#a9ceff','Remote desktop','Control your laptop from your phone.'],
+    lastgig: ['#ffa78b','Data monitor','See which apps use your data.']
   };
+  const button = (command,id,cls,label,...kids) => h('button', {
+    class:cls,'data-do':command,'data-id':id,'aria-label':label
+  },...kids);
+  const number = i => String(i+1).padStart(2,'0');
+  function collection(s){
+    const byId = new Map(s.snap.apps.map(a=>[a.id,a]));
+    return [...new Set([...Object.keys(covers),...byId.keys()])].map(id=>byId.get(id)).filter(Boolean);
+  }
+  function appsPage(s){
+    const list=collection(s).filter(a=>!s.libraryFilter || (s.libraryFilter===1?isInstalled(a):a.status!=='none'));
+    return [h('h2',null,'Apps'),h('div',{class:'segments'},['All','Installed',s.snap.device==='phone'?'Android':'This PC'].map((label,i)=>
+      h('button',{'data-do':'filter','data-k':i,'aria-pressed':String((s.libraryFilter||0)===i)},label))),
+      ...(list.length?list.map(a=>h('section',{class:'listing'},
+        button('app',a.id,'lookup',a.name,icon(a,44),h('span',null,h('b',null,a.name),h('small',null,art(a.id)?.what))),
+        act(s,a),tracked(s,a),fail(a))):[h('p',null,'No apps in this selection yet.')])];
+  }
+  function move(s,n){
+    const apps=collection(s),i=Math.max(0,apps.findIndex(a=>a.id===s.coverId));
+    if(!apps.length)return;
+    s.coverId=apps[(i+n+apps.length)%apps.length].id;
+    s.sync();
+  }
+  function bind(s){
+    let gate=0,start;
+    s.hud.addEventListener('pointerdown',e=>{
+      start=e.target.closest('.artwork')?[e.clientX,e.clientY]:null;
+    });
+    s.hud.addEventListener('pointercancel',()=>start=null);
+    s.hud.addEventListener('pointerup',e=>{
+      if(!start)return;
+      const dx=start[0]-e.clientX,dy=start[1]-e.clientY;start=null;
+      if(Math.abs(dx)>40&&Math.abs(dx)>Math.abs(dy)){
+        gate=performance.now()+350;move(s,Math.sign(dx));
+      }
+    });
+    s.hud.addEventListener('click',e=>{
+      if(e.detail&&performance.now()<gate&&e.target.closest('.artwork'))e.stopPropagation();
+    },true);
+    s.hud.addEventListener('wheel',e=>{
+      if(!e.ctrlKey&&Math.abs(e.deltaY)>5&&s.hud.scrollHeight<=s.hud.clientHeight+1&&performance.now()>gate){
+        gate=performance.now()+420;move(s,Math.sign(e.deltaY));
+      }
+    },{passive:true});
+    document.addEventListener('keydown',e=>{
+      if(s.el.dataset.view==='home'&&s.snap&&s.sheet.hidden&&!s.self&&['ArrowRight','ArrowLeft'].includes(e.key))move(s,e.key==='ArrowRight'?1:-1);
+    });
+  }
+  function sync(s){
+    if(s.el.dataset.view!=='home')return;
+    if(!s.libraryBound){bind(s);s.libraryBound=true;}
+    const apps=collection(s);
+    if(!apps.length)return;
+    const i=Math.max(0,apps.findIndex(a=>a.id===s.coverId)),a=apps[i];
+    s.coverId=a.id;
+    const [color,role,line]=Object.hasOwn(covers,a.id)?covers[a.id]:[cleanColor(a.color),'App',a.name];
+    s.el.style.setProperty('--a',color);
+    const devices=art(a.id)?.shots||[],pc=devices.includes('pc'),phone=devices.includes('phone');
+    const picture=d=>h('img',{src:'img/shot-'+a.id+'-'+d+'.webp',alt:'',draggable:'false'});
+    const poster=button('app',a.id,'artwork '+(pc?(phone?'':'solo'):'portrait'),'View '+a.name,
+      h('span',{class:'printsheet'},h('span',{class:'issue'},number(i)),h('span',{class:'press'},'PABLO / LIBRARY'),h('span',{class:'barcode'})),
+      h('span',{class:'print'},pc&&h('span',{class:'photo wide'},picture('pc'),h('b',null,a.name.toUpperCase()+' / '+number(i))),
+      phone&&h('span',{class:'photo narrow'},picture('phone'))),
+      h('span',{class:'seal'},icon(a,54)));
+    const copy=h('div',{class:'copy'},h('div',{class:'type'},role),
+      h('div',{class:'spread'},h('h1',null,button('app',a.id,'detailLink',a.name,a.name)),act(s,a)),
+      h('p',null,line),tracked(s,a),fail(a));
+    const pager=h('div',{class:'pager'},button('slide','-1','turn','Previous cover','←'),
+      h('div',{class:'marks'},apps.map((b,j)=>button('jump',b.id,i===j?'sel':'',b.name))),
+      button('slide','1','turn','Next cover','→'));
+    s.hud.replaceChildren(h('div',{class:'edition'},poster,copy,pager));
+  }
+  return {sync,move,appsPage,turn(){},kick(){},answer(){},asking:()=>null,settled:()=>Promise.resolve()};
 })();

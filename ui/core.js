@@ -13,7 +13,7 @@ function h(tag, props, ...children) {
   return e;
 }
 
-/* Artwork and words that come with Orbit. A newer catalog can name apps that are not here.
+/* Artwork and words that come with Library. A newer catalog can name apps that are not here.
    group: which of the Map's filters shows it (GROUPS). */
 const ART = {
   vortexmc: { group: 1, what: 'Minecraft launcher', runs: 'Windows and Linux', icon: 'png', shots: ['pc'] },
@@ -21,17 +21,17 @@ const ART = {
   cueform: { group: 1, what: 'Music player with plugins', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   grabbit: { group: 1, what: 'Video and playlist downloader', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   vidsize: { group: 1, what: 'Video compressor', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
-  lastgig: { group: 3, what: 'Internet quota watcher', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
+  lastgig: { group: 3, what: 'Internet quota watcher', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   sleeve: { group: 2, what: 'Photos and albums', runs: 'Android', icon: 'png', shots: ['phone'] },
-  boxcar: { group: 3, what: 'Send photos, videos and files', runs: 'Windows, Linux and Android', icon: 'png', shots: [] },
-  underpass: { group: 3, what: 'Your own VPN', runs: 'Android and Linux', icon: 'png', shots: [] },
-  sweep: { group: 4, what: 'Storage cleaner', runs: 'Android and Linux', icon: 'png', shots: [] },
-  backseat: { group: 3, what: 'Your phone as a remote for the laptop', runs: 'Android and Linux', icon: 'png', shots: [] },
+  boxcar: { group: 3, what: 'Send photos, videos and files', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
+  underpass: { group: 3, what: 'Your own VPN', runs: 'Android and Linux', icon: 'png', shots: ['pc', 'phone'] },
+  sweep: { group: 4, what: 'Storage cleaner', runs: 'Android and Linux', icon: 'png', shots: ['pc', 'phone'] },
+  backseat: { group: 3, what: 'Your phone as a remote for the laptop', runs: 'Android and Linux', icon: 'png', shots: ['pc', 'phone'] },
   yardshift: { group: 2, what: 'Fleet dispatch and truck assignments', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
 };
 const art = id => Object.hasOwn(ART, id) ? ART[id] : null;
 const GROUPS = [['all', 'All apps'], ['play', 'Play & media'], ['sun', 'Everyday'], ['wifi', 'Connections'], ['system', 'System']];
-/* The apps one filter shows, Orbit itself among System. null: all of them. */
+/* The apps one filter shows, Library itself among System. null: all of them. */
 const inGroup = (apps, group) => !group ? null : [...(group === 4 ? ['orbit'] : []), ...apps.filter(a => art(a.id)?.group === group).map(a => a.id)];
 const planet = (app, size) => h('span', { class: 'planet art', style: { '--c': cleanColor(app.color), ...(size && { width: size + 'px', height: size + 'px' }) } });
 const icon = (app, n = 44) => art(app.id) ? h('img', { class: 'icon', src: `img/icon-${app.id}.${art(app.id).icon}`, width: n, height: n, alt: '' }) : planet(app, n);
@@ -72,8 +72,8 @@ function tracker(s, id, self = false) {
 const tracked = (s, app) => app.status === 'busy' && s.progress[app.id] ? tracker(s, app.id) : null;
 function orbitNews(s) {
   const { orbit_update: v, online } = s.snap;
-  return v && h('div', { class: 'about' }, h('span', null, h('b', null, `Orbit ${v} is out`), h('small', null, s.snap.device === 'phone' ? 'Android closes Orbit to update it.' : 'Orbit restarts after updating.')),
-    h('button', { class: 'act', 'data-do': 'self', disabled: !online }, 'Update Orbit'));
+  return v && h('div', { class: 'about' }, h('span', null, h('b', null, `Library ${v} is out`), h('small', null, s.snap.device === 'phone' ? 'Android closes Library to update it.' : 'Library restarts after updating.')),
+    h('button', { class: 'act', 'data-do': 'self', disabled: !online }, 'Update Library'));
 }
 
 /* aria-disabled rather than disabled, so the button keeps the focus while it works */
@@ -81,10 +81,7 @@ function setChecking(b, on) {
   b.setAttribute('aria-disabled', String(on)); b.setAttribute('aria-busy', String(on));
   b.setAttribute('aria-label', on ? 'Checking for new versions' : 'Refresh: get the newest versions');
 }
-const brand = () => h('div', { class: 'brand' }, h('svg', { viewBox: '0 0 48 44', fill: 'none', 'aria-hidden': 'true' },
-  h('g', { transform: 'rotate(-29 23 23)' }, h('path', { d: 'M7.500 22a15.600 15.600 0 1 1 31 0q-15.500 6-31 0m1 5q14.500 4 29 0C31 42.600 15 42.600 8.500 27Z', fill: 'currentColor' }),
-    h('path', { d: 'M38 17c15 2 7 11-15 11S-7 19 8 17', stroke: 'currentColor', 'stroke-width': 2.1, 'stroke-linecap': 'round' })),
-  h('path', { d: 'M39 0q.7 6.400 7 7-6.300.8-7 7-.6-6.200-7-7 6.400-.6 7-7Z', fill: 'currentColor' })), h('b', null, 'Orbit'));
+const brand = () => h('div', {class:'brand'}, stroke('M2 5h4v15H2z M9 3h4v17H9z M15 6l4-1 3 14-4 1z',29,1.7),h('b',null,'Library'));
 function refreshButton() {
   return h('button', { class: 'refresh', 'data-do': 'check' }, stroke(G.refresh, 22));
 }
@@ -125,7 +122,7 @@ function appPage(s, app) {
     r ? h('section', { class: 'new' }, h('h3', null, `${k ? 'In' : 'New in'} ${r.version} `, h('small', null, dayText(r.date))), notes(r.notes)) : h('p', null, 'No release notes yet.'),
     releases.length > 1 && h('div', { class: 'vers', role: 'group', 'aria-label': 'Earlier versions' },
       releases.map((v, i) => h('button', { 'data-do': 'pick', 'data-k': i, 'aria-pressed': String(i === k) }, v.version))),
-    shot(app, device),
+    h('div', {class:'screenshots'}, [shot(app,device), ...(a?.shots.length>1 ? [shot(app, device==='phone'?'pc':'phone')] : [])]),
   ];
 }
 
@@ -162,7 +159,7 @@ function settingsPage(s) {
       device === 'phone' ? row('wifi', 'Download on Wi-Fi only', 'Mobile data is never used for apps.') : row('keep', 'Keep the previous version', 'Go back in one click if a new one misbehaves.'),
       row('auto', 'Update on its own', device === 'phone' ? 'Android may still ask you to confirm.' : 'Only while the app is closed.'),
       row('notify', 'Tell me when an update is out', 'One notification, not one per app.')),
-    h('div', { class: 'about' }, h('span', null, h('b', null, 'Orbit ' + orbit_version),
+    h('div', { class: 'about' }, h('span', null, h('b', null, 'Library ' + orbit_version),
       h('small', null, online ? checkedText(checked_at) : 'No internet. ' + checkedText(checked_at))),
       h('button', { class: 'act soft', 'data-do': 'check', 'aria-disabled': String(s.isChecking()) }, s.isChecking() ? 'Checking' : 'Check now')),
     orbitNews(s),
@@ -178,12 +175,12 @@ class Screen {
     Object.assign(this, { el, backend, snap: null, progress: {}, history: {}, checking: false, tab: 'home', app: null, group: 0, pick: 0, layout: 'pc', closing: new Set(), self: null, calm: false });
     try { this.calm = localStorage.getItem('orbit.calm') === '1'; } catch { /* nothing is kept here */ }
     el.className = 'screen pc orbit fill'; el.dataset.view = 'home';
-    const dust = h('canvas', { class: 'dust' }), twinkle = h('div', { class: 'twinkle' });
+
     el.append(
-      this.scene = h('div', { class: 'scene' }, dust, twinkle),
+      this.scene = h('div', { class: 'scene' }),
       this.header = h('header', { class: 'top' }, brand(),
-        this.nav = h('nav', { 'aria-label': 'Orbit' }, ['home', 'updates', 'settings'].map(t =>
-          h('button', { 'data-do': 'tab', 'data-tab': t }, stroke(G[t], 18), h('span', null, t === 'home' ? 'Map' : t[0].toUpperCase() + t.slice(1)), h('i', { class: 'badge' })))),
+        this.nav = h('nav', { 'aria-label': 'Library' }, ['home', 'apps', 'updates', 'settings'].map(t =>
+          h('button', { 'data-do': 'tab', 'data-tab': t }, stroke(t==='apps'?G.all:t==='home'?'M5 3h14v18H5zM9 7h6M9 16h6M9 13h3':G[t],18), h('span', null, t === 'home' ? 'Covers' : t[0].toUpperCase() + t.slice(1)), h('i', { class: 'badge' })))),
         h('div', { class: 'tools' },
           h('button', { class: 'round find', 'data-do': 'search', 'aria-label': 'Search apps', title: 'Search apps (/)' }, stroke(G.search, 21)),
           this.refresh = refreshButton(),
@@ -199,7 +196,7 @@ class Screen {
       this.launch = h('div', { class: 'sheet launch', hidden: true }),
       this.toast = h('div', { class: 'toast', role: 'status' }));
     this.refresh.hidden = true;
-    Chart.sky(el, dust, twinkle);
+    this.header.querySelector(".tools").append(this.still);
     this.motion();
     el.onclick = e => { const b = e.target.closest('[data-do]'); if (b && !this.dragged) this.do(b.dataset.do, b.dataset); this.dragged = false; };
     el.onchange = e => { const key = e.target.dataset.set; if (key) this.send('set_setting', { key, value: e.target.checked }).then(ok => ok || this.sync()); };
@@ -211,7 +208,7 @@ class Screen {
     });
     addEventListener('popstate', e => this.popped(e.state?.orbit ?? 0));
   }
-  /* Android's Back button walks the web view's history, and leaves Orbit when there is none. So there is one
+  /* Android's Back button walks the web view's history, and leaves Library when there is none. So there is one
      history entry for each step away from Home: a tab, an app's page, a question. */
   depth() { return (this.tab !== 'home') + !!this.app + !this.sheet.hidden + (this.group > 0); }
   stepBack() { if (!this.sheet.hidden) this.close(); else if (this.app || this.tab !== 'home') this.do('back', {}); else if (this.group) this.do('group', { g: 0 }); }
@@ -274,8 +271,8 @@ class Screen {
   async load(overtaken = () => false) {
     try { const snap = await this.backend.call('snapshot'); if (!overtaken()) this.update(snap); }
     catch {
-      this.hud.replaceChildren(h('h1', null, 'Orbit could not start'), h('p', null, 'The app list could not be read.'), h('button', { class: 'act', 'data-do': 'retry' }, 'Try again'));
-      this.nav.hidden = true; this.footer.hidden = true;
+      this.hud.replaceChildren(h('h1', null, 'Library could not start'), h('p', null, 'The app list could not be read.'), h('button', { class: 'act', 'data-do': 'retry' }, 'Try again'));
+      this.el.dataset.view='home'; this.nav.hidden = true; this.footer.hidden = true;
     }
   }
   update(snap) {
@@ -294,12 +291,12 @@ class Screen {
     if (this.app && !this.find(this.app)) this.app = null;
     this.sync();
   }
-  /* After Orbit updated itself, say that it worked */
+  /* After Library updated itself, say that it worked */
   welcome(version) {
     try {
       const old = localStorage.getItem('orbit.version');
       localStorage.setItem('orbit.version', version);
-      if (old && old !== version) this.say(`Orbit is updated to ${version}.`);
+      if (old && old !== version) this.say(`Library is updated to ${version}.`);
     } catch { /* nothing is kept here, so nothing is said */ }
   }
   setLayout(layout) {
@@ -332,9 +329,9 @@ class Screen {
     el.toggleAttribute('data-checking', checking);
     const [title, text] = headline(snap, this.progress), n = wants(this.snap).length;
     const asking = Home.asking(); // the living worlds are still being handed their answers
-    const own = snap.orbit_update && snap.online ? h('button', { class: 'act soft', 'data-do': 'self' }, 'Update Orbit') : null;
+    const own = snap.orbit_update && snap.online ? h('button', { class: 'act soft', 'data-do': 'self' }, 'Update Library') : null;
     this.hud.replaceChildren(...(asking ? [h('h1', null, 'Checking'), h('p', { role: 'status' }, asking)] : [h('h1', null, title), h('p', { 'data-head': true }, text)]));
-    this.acts.replaceChildren(...(asking ? [] : [allButton(this), own].filter(Boolean)));
+    this.acts.replaceChildren(...[own].filter(Boolean));
     el.dataset.group = this.group;
     for (const b of this.filters.children) b.setAttribute('aria-pressed', String(+b.dataset.g === this.group));
     this.footer.inert = view !== 'home' || !this.sheet.hidden || !!this.self;
@@ -344,7 +341,7 @@ class Screen {
       if (b.dataset.tab === 'updates') b.querySelector('.badge').textContent = n || '';
     }
     const key = view + app + this.pick, keep = key === this.key ? this.panel.scrollTop : 0;
-    const page = view === 'app' ? appPage(this, this.find(app)) : view === 'updates' ? updatesPage(this) : view === 'settings' ? settingsPage(this) : [];
+    const page = view === 'apps' ? Home.appsPage(this) : view === 'app' ? appPage(this, this.find(app)) : view === 'updates' ? updatesPage(this) : view === 'settings' ? settingsPage(this) : [];
     this.panel.replaceChildren(...page.filter(Boolean));
     this.panel.scrollTop = keep; this.key = key; this.panel.inert = view === 'home' || !!this.self; this.hud.inert = view !== 'home' || !!this.self;
     this.refresh.inert = view !== 'home' || !this.sheet.hidden || !!this.self;
@@ -410,7 +407,7 @@ class Screen {
     if (!shut.length && !big) return run(false);
     const names = listText(shut.map(a => a.name)), one = shut.length === 1, it = one ? 'it' : 'them';
     const text = [
-      shut.length && `${names} ${one ? 'is' : 'are'} open. Orbit downloads first, then closes ${it}, updates and opens ${it} again where ${it} ${one ? 'was' : 'were'}. An app left only in the tray may stay closed. Save or finish what ${one ? 'it is' : 'they are'} doing.`,
+      shut.length && `${names} ${one ? 'is' : 'are'} open. Library downloads first, then closes ${it}, updates and opens ${it} again where ${it} ${one ? 'was' : 'were'}. An app left only in the tray may stay closed. Save or finish what ${one ? 'it is' : 'they are'} doing.`,
       ...shut.map(a => a.close_note),
       big && `The download is ${totalText(fetched)}. This counts against your internet quota.`,
     ].filter(Boolean).join(' ');
@@ -419,7 +416,7 @@ class Screen {
       run(shut.length > 0);
     });
   }
-  /* Orbit's own update has the whole window: it ends by restarting */
+  /* Library's own update has the whole window: it ends by restarting */
   async selfUpdate() {
     if (this.self && !this.self.error) return;
     this.self = { to: this.snap.orbit_update };
@@ -430,18 +427,18 @@ class Screen {
       this.hideSelf(); // still here: it was stopped, or Android was told no
     } catch (e) {
       if (!this.self) return;
-      this.self.error = typeof e === 'string' ? e : 'Orbit could not update itself. The version you have still works.';
+      this.self.error = typeof e === 'string' ? e : 'Library could not update itself. The version you have still works.';
       this.showSelf();
     }
   }
   showSelf() {
     const { to, error } = this.self, phone = this.snap.device === 'phone';
-    const title = error ? 'Orbit was not updated' : `Updating Orbit${to ? ' to ' + to : ''}`;
+    const title = error ? 'Library was not updated' : `Updating Library${to ? ' to ' + to : ''}`;
     this.launch.replaceChildren(h('div', { class: 'card', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
       !error && h('div', { class: 'orbiting', 'data-p': 'orbit', 'aria-hidden': 'true' }, h('i', { class: 'ring' }), h('i', { class: 'world' }), h('i', { class: 'path' })),
       h('h3', null, title),
       error ? h('p', { class: 'fail', role: 'alert' }, error) : [tracker(this, 'orbit', true),
-        h('small', null, phone ? 'Android closes Orbit to update it. Open it again when that is done.' : 'Leave Orbit open. It restarts by itself.')],
+        h('small', null, phone ? 'Android closes Library to update it. Open it again when that is done.' : 'Leave Library open. It restarts by itself.')],
       h('div', { class: 'card-act' }, error
         ? [h('button', { class: 'act soft', 'data-do': 'self-close' }, 'Close'), h('button', { class: 'act', 'data-do': 'self-retry' }, 'Try again')]
         : h('button', { class: 'act soft', 'data-do': 'cancel', 'data-id': 'orbit', 'data-stop': 'orbit', disabled: !stoppable(this, 'orbit') }, 'Stop'))));
@@ -459,9 +456,12 @@ class Screen {
     if (k === 'retry') return this.load();
     if (!this.snap) return;
     const id = v.id, app = id && this.find(id), was = this.app;
-    if (k === 'tab') { this.tab = v.tab; this.app = null; this.sync(); }
+    if (k === 'filter') { this.libraryFilter = +v.k; this.sync(); }
+    else if (k === 'slide') Home.move(this, +id);
+    else if (k === 'jump') { this.coverId = id; this.sync(); }
+    else if (k === 'tab') { this.tab = v.tab; this.app = null; this.sync(); }
     else if (k === 'app') {
-      this.app = was === id ? null : id; this.pick = 0; this.sync(); Home.kick(id);
+      this.coverId = id; this.app = was === id ? null : id; this.pick = 0; this.sync(); Home.kick(id);
       if (this.app) { this.panel.focus({ preventScroll: true }); this.history_of(id); }
     }
     else if (k === 'back') {
@@ -485,7 +485,7 @@ class Screen {
     else if (k === 'cancel') this.send(asks(this, id) ? 'stop_asking' : 'cancel', { id }).then(ok => ok && this.say('Stopped. Nothing was changed.'));
     else if (k === 'again') this.send('ask_again', { id });
     else if (k === 'check') this.check();
-    else if (k === 'self') this.ask('Update Orbit?', this.snap.device === 'phone' ? 'Orbit downloads the new version and Android asks you to confirm. Android then closes Orbit: open it again.' : 'Orbit downloads the new version, installs it and restarts by itself.', 'Not now', 'Update', () => this.selfUpdate());
+    else if (k === 'self') this.ask('Update Library?', this.snap.device === 'phone' ? 'Library downloads the new version and Android asks you to confirm. Android then closes Library: open it again.' : 'Library downloads the new version, installs it and restarts by itself.', 'Not now', 'Update', () => this.selfUpdate());
     else if (k === 'self-retry') this.selfUpdate();
     else if (k === 'self-close') this.hideSelf();
     else if (k === 'rollback') this.ask(`Go back to the previous ${app.name}?`, 'The version you have now is replaced.', 'Stay', 'Go back', () => this.send('rollback', { id }));

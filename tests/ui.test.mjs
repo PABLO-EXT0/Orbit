@@ -144,7 +144,7 @@ test('what a check found, in words', () => {
   const { checkText, headline, demoSnapshot, demoBackend } = load();
   const report = plain({ checked: 5, updates: [], failed: [], offline: false, list_failed: false, notes_failed: false, limited: false, limited_until: null });
   assert.equal(checkText(report), 'Checked. No app updates.');
-  assert.equal(checkText({ ...report, updates: ['Cueform', 'VidSize'] }, '0.2.0'), 'Updates for Cueform and VidSize. Orbit 0.2.0 is out.');
+  assert.equal(checkText({ ...report, updates: ['Cueform', 'VidSize'] }, '0.2.0'), 'Updates for Cueform and VidSize. Library 0.2.0 is out.');
   assert.equal(checkText({ ...report, checked: 0, offline: true, failed: ['Cueform'] }), 'No internet, so nothing was checked.');
   assert.equal(checkText({ ...report, checked: 0, failed: ['Cueform'] }), 'Nothing could be checked. Try again in a little while.');
   assert.match(checkText({ ...report, failed: ['Ledger'] }), /^Could not check Ledger\./);
