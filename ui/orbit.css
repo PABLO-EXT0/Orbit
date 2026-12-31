@@ -4,7 +4,7 @@
 .orbit{--mid:#171c36;transition:--mid .6s}
 .orbit .scene{background:radial-gradient(ellipse at 53% 48%,var(--mid) 0,#090f23 44%,#050813 80%)}
 .orbit[data-app=vortexmc]{--mid:#4a2f1f}.orbit[data-app=ledger]{--mid:#4d2d22}.orbit[data-app=cueform]{--mid:#272f55}.orbit[data-app=grabbit]{--mid:#372651}
-.orbit[data-app=vidsize]{--mid:#163f38}.orbit[data-app=lastgig]{--mid:#47282a}.orbit[data-app=boxcar]{--mid:#173a4d}.orbit[data-app=sleeve]{--mid:#4a2533}.orbit[data-app=underpass]{--mid:#2c4022}.orbit[data-app=sweep]{--mid:#4a2236}.orbit[data-app=backseat]{--mid:#36290f}.orbit[data-app=yardshift]{--mid:#3d2912}
+.orbit[data-app=vidsize]{--mid:#163f38}.orbit[data-app=lastgig]{--mid:#47282a}.orbit[data-app=boxcar]{--mid:#173a4d}.orbit[data-app=sleeve]{--mid:#4a2533}.orbit[data-app=underpass]{--mid:#2c4022}.orbit[data-app=backseat]{--mid:#36290f}.orbit[data-app=yardshift]{--mid:#3d2912}
 .screen.orbit .dust,.screen.orbit .twinkle{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .orbit .twinkle b{position:absolute;width:var(--w);height:var(--w);background:#d6e5ff;clip-path:polygon(50% 0,58% 40%,100% 50%,58% 58%,50% 100%,41% 58%,0 50%,41% 41%);animation:shine var(--s) ease-in-out infinite alternate;animation-delay:var(--d)}
 @keyframes shine{0%,15%{opacity:.15;transform:scale(.62)}85%,100%{opacity:.95;transform:scale(1.05)}}
@@ -126,7 +126,6 @@ body{margin:0;background:#070914;overflow:hidden}
 @font-face{font-family:'Name Overpass';src:url(fonts/overpass.woff2);font-weight:100 900;font-display:swap}
 .orbit[data-app=underpass] .app-head h2{font-family:'Name Overpass',sans-serif;font-weight:900;letter-spacing:-.035em;--k:0.88}
 @font-face{font-family:'Name Bungee';src:url(fonts/bungee.woff2);font-display:swap}
-.orbit[data-app=sweep] .app-head h2{font-family:'Name Bungee',sans-serif;font-weight:400;letter-spacing:-.01em;--k:0.8}
 @font-face{font-family:'Name Figtree';src:url(fonts/figtree.woff2);font-weight:300 900;font-display:swap}
 .orbit[data-app=backseat] .app-head h2{font-family:'Name Figtree',sans-serif;font-weight:900;letter-spacing:-.03em;--k:0.92}
 .orbit[data-app=yardshift] .app-head h2{font-family:'Name Overpass',sans-serif;font-weight:800;letter-spacing:-.03em;--k:0.88}

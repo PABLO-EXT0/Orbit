@@ -25,7 +25,6 @@ const ART = {
   sleeve: { group: 2, what: 'Photos and albums', runs: 'Android', icon: 'png', shots: ['phone'] },
   boxcar: { group: 3, what: 'Send photos, videos and files', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
   underpass: { group: 3, what: 'Your own VPN', runs: 'Android and Linux', icon: 'png', shots: ['pc', 'phone'] },
-  sweep: { group: 4, what: 'Storage cleaner', runs: 'Android and Linux', icon: 'png', shots: ['pc', 'phone'] },
   backseat: { group: 3, what: 'Your phone as a remote for the laptop', runs: 'Android and Linux', icon: 'png', shots: ['pc', 'phone'] },
   yardshift: { group: 2, what: 'Fleet dispatch and truck assignments', runs: 'Windows, Linux and Android', icon: 'png', shots: ['pc', 'phone'] },
 };

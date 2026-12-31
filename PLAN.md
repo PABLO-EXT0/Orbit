@@ -61,7 +61,6 @@ Each reader returns `{version, date, notes[], file: {url, size, sha256?, signatu
 | Lastgig, Boxcar | Tauri `latest.json` on the locked `feed` branch | minisign signature per file, on Android also sha256 and the certificate |
 | Sleeve | The same, Android only | minisign signature, sha256 and the certificate |
 | Underpass | The same, Linux and Android | minisign signature per file, on Android also sha256 and the certificate |
-| Sweep | The same, Linux and Android | minisign signature per file, on Android also sha256 and the certificate |
 | Backseat | The same, Linux and Android | minisign signature per file, on Android also sha256 and the certificate |
 
 - The one address outside releases is `https://raw.githubusercontent.com/<the app's repo>/refs/heads/feed/latest.json`, for Tauri feeds only, without redirects. Files always come from the repository's releases.
