@@ -50,7 +50,7 @@ async function exercise(sizes){
     if(w>=700)check(rect('.brand').right<=nav.left&&nav.right<=rect('.tools').left,'header collision');
     else check(nav.top>=rect('.hud').bottom-1,'bottom bar collision');
     const ids=Array.from(doc.querySelectorAll('.marks button'),b=>b.dataset.id);
-    check(ids.length>=12,'catalog');
+    check(ids.length>=11,'catalog');
     for(const id of ids){
       get('.marks [data-id="'+id+'"]').click();
       const art=rect('.artwork'),title=rect('.detailLink'),action=rect('.copy .act');

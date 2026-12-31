@@ -8,7 +8,6 @@ const Home = (() => {
     vortexmc: ['#ffab79','Minecraft launcher','Launch Minecraft with your favorite mods.'],
     sleeve: ['#ffb8d5','Photo album','Browse your memories one day at a time.'],
     yardshift: ['#ffbf68','Truck dispatch','Match drivers, trucks and routes.'],
-    sweep: ['#ffb8af','Disk cleaner','Find large files and reclaim space.'],
     grabbit: ['#e4acff','Video downloader','Download videos and entire playlists.'],
     vidsize: ['#88e2d6','Video compressor','Shrink videos and keep the originals.'],
     backseat: ['#a9ceff','Remote desktop','Control your laptop from your phone.'],

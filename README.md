@@ -10,7 +10,6 @@ Orbit installs, opens and updates PABLO's apps on Linux, Windows and Android.
 | Lastgig, Boxcar | yes | yes | yes |
 | Sleeve | | | yes |
 | Underpass | yes | | yes |
-| Sweep | yes | | yes |
 | Backseat | yes | | yes |
 | YardShift | yes | yes | yes |
 

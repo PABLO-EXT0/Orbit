@@ -17,7 +17,7 @@ fn app<'a>(json: &'a mut Value, id: &str) -> &'a mut Value {
 #[test]
 fn the_builtin_list_has_every_app_with_names_and_colours() {
     let catalog = Catalog::builtin();
-    assert_eq!(catalog.apps.len(), 12);
+    assert_eq!(catalog.apps.len(), 11);
     assert!(catalog
         .apps
         .iter()
