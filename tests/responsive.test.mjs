@@ -14,21 +14,8 @@ const read = file => readFileSync(new URL(file,ui));
 const sizes = [[360,560],[390,844],[600,800],[699,900],[700,560],[768,1024],
   [900,650],[1024,768],[1100,700],[1101,700],[1366,768],[1920,1080],[2560,1080],[699,650]];
 
-test('Library owns the layout on both sides of the desktop breakpoint',()=>{
-  const base=read('orbit.css').toString();
-  assert.doesNotMatch(base,/\.orbit\.pc\.fill[^{}]*\.(hud|panel)\s*\{[^}]*\bwidth:\s*\d+px/);
-  const css=read('library.css').toString();
-  const [,breakpoint]=read('main.js').toString().match(/matchMedia\('(\(min-width: [0-9]+px\))'\)/);
-  assert.ok(css.includes('@media'+breakpoint));
-  for (const [width] of sizes) {
-    const headerSpace = width>=700 ? width-2*Math.min(.05*width,Math.max(14,.1*width-56)) : .9*width;
-    const tools=3*42+(width>=700?16:4);
-    if(width>=700) assert.ok((headerSpace*.51-16)/2>=tools);
-    else assert.ok(headerSpace>=tools+12+130);
-  }
-});
-
-// Run the actual interface against its browser-only demo. No native installer is involved.
+// Run the actual interface against its browser-only demo, with 3D switched off: the flat islands have to fit
+// every window, and the words and lists are the same ones that lie over the world.
 async function exercise(sizes){
   const iframe=document.querySelector('iframe');
   const doc=iframe.contentDocument;
@@ -43,29 +30,38 @@ async function exercise(sizes){
     iframe.width=w;iframe.height=h;
     await wait();
     const check=(ok,message)=>{if(!ok) throw Error(w+'x'+h+' '+message)};
+    const inside=r=>r.left>=-1&&r.right<=w+1&&r.top>=-1&&r.bottom<=h+1;
     check(get('#app').classList.contains(w>=700?'pc':'phone'),'layout');
-    check(Math.abs(rect('.hud').width-w)<2,'cover width');
-    const nav=rect('nav');
-    check(nav.left>=-1&&nav.right<=w+1&&nav.bottom<=h+1,'navigation');
-    if(w>=700)check(rect('.brand').right<=nav.left&&nav.right<=rect('.tools').left,'header collision');
-    else check(nav.top>=rect('.hud').bottom-1,'bottom bar collision');
-    const ids=Array.from(doc.querySelectorAll('.marks button'),b=>b.dataset.id);
-    check(ids.length>=11,'catalog');
-    for(const id of ids){
-      get('.marks [data-id="'+id+'"]').click();
-      const art=rect('.artwork'),title=rect('.detailLink'),action=rect('.copy .act');
-      check(art.width>w*.3&&art.height>=190,id+' poster');
-      check(title.right<=action.left+1||title.bottom<=action.top+1,id+' action overlap');
-      check(get('.hud').scrollWidth<=get('.hud').clientWidth+1,id+' overflow');
-      check(rect('.pager').bottom<=rect('.hud').bottom+1,id+' pager clipped');
+    get('.tabs [data-tab="islands"]').click();
+    check(inside(rect('.tabs'))&&inside(rect('.chk')),'header');
+    const cards=Array.from(doc.querySelectorAll('.lab'));
+    check(cards.length>=12,'catalog');
+    const mid=rect('.mid');
+    for(const card of cards){
+      const r=card.getBoundingClientRect(),id=card.dataset.app;
+      check(inside(r)&&r.height>=44,id+' card off the window');
+      check(r.top>=mid.bottom-1,id+' card under the headline');
+      if(w<700)check(r.bottom<=rect('.tabs').top+1,id+' card under the tabs');
     }
-    get('.artwork').click();
-    check(rect('.panel').width>=w-1,'detail width');
-    check(rect('.shot').width>=Math.min(w*.8,680),'screenshot');
-    get('.back').click();
-    for(const tab of ['apps','updates','settings','home']){
-      get('[data-tab="'+tab+'"]').click();
-      if(tab!=='home')check(get('.panel').scrollWidth<=get('.panel').clientWidth+1,tab+' overflow');
+    for(const card of cards){
+      const id=card.dataset.app;
+      get('.lab[data-app="'+id+'"] .go').click();
+      const say=rect('.say');
+      check(inside(say),id+' words off the window');
+      check(say.top>=rect('.top .brand').bottom-1,id+' words under the header');
+      check(get('.say').scrollWidth<=get('.say').clientWidth+1,id+' overflow');
+      const row=rect('.say .row');
+      for(const other of ['.names','.ar']){
+        const o=rect(other);
+        check(!o.width||o.left>=row.right-1||o.top>=row.bottom-1||o.bottom<=row.top+1,id+' buttons under '+other);
+      }
+      get('.tabs [data-tab="islands"]').click();
+    }
+    for(const tab of ['updates','settings']){
+      get('.tabs [data-tab="'+tab+'"]').click();
+      check(inside(rect('.panel')),tab+' panel');
+      if(w<700)check(rect('.panel').bottom<=rect('.tabs').top+1,tab+' under the tabs');
+      check(get('.panel').scrollWidth<=get('.panel').clientWidth+1,tab+' overflow');
     }
   }
 }
@@ -101,8 +97,8 @@ async function result(profile){
 }
 
 const chrome=process.env.CHROME_BIN || ['/usr/bin/google-chrome','/usr/bin/chromium'].find(existsSync);
-test('resize Library in Chromium and check all covers and tabs',{skip:!chrome&&'Set CHROME_BIN to run the layout test'},async()=>{
-  const profile=await mkdtemp(join(tmpdir(),'library-layout-'));
+test('resize Orbit in Chromium and check every island and tab',{skip:!chrome&&'Set CHROME_BIN to run the layout test'},async()=>{
+  const profile=await mkdtemp(join(tmpdir(),'orbit-layout-'));
   const server=createServer((req,res)=>{
     if(req.url==='/'){
       res.setHeader('Content-Type','text/html');
@@ -112,7 +108,7 @@ test('resize Library in Chromium and check all covers and tabs',{skip:!chrome&&'
     }
     const file=req.url.slice(1);
     const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.woff2':'font/woff2','.webp':'image/webp','.png':'image/png'};
-    if(!/^(?:(?:img|fonts)\/)?[\w.-]+$/.test(file)||!types[extname(file)]||!existsSync(new URL(file,ui))){res.writeHead(404);res.end();return}
+    if(!/^(?:(?:img|fonts|scene|vendor)\/)?[\w.-]+$/.test(file)||!types[extname(file)]||!existsSync(new URL(file,ui))){res.writeHead(404);res.end();return}
     res.setHeader('Content-Type',types[extname(file)]);res.end(read(file));
   });
   let browser;
@@ -120,7 +116,7 @@ test('resize Library in Chromium and check all covers and tabs',{skip:!chrome&&'
     await new Promise((ok,fail)=>server.once('error',fail).listen(0,'127.0.0.1',ok));
     // Not --dump-dom: under its virtual time Chromium may draw no frame after a resize, and without a frame
     // the page never hears that it crossed the breakpoint. So run it in real time and ask for the result.
-    browser=spawn(chrome,['--headless','--disable-gpu','--no-first-run','--user-data-dir='+profile,
+    browser=spawn(chrome,['--headless','--disable-gpu','--disable-3d-apis','--no-first-run','--user-data-dir='+profile,
       '--remote-debugging-port=0','http://127.0.0.1:'+server.address().port+'/'],{stdio:'ignore'});
     assert.equal(await result(profile),'PASS');
   }finally{

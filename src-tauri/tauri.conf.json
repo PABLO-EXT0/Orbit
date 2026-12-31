@@ -11,12 +11,12 @@
     "windows": [
       {
         "label": "main",
-        "title": "Library",
+        "title": "Orbit",
         "width": 1180,
         "height": 730,
         "minWidth": 360,
         "minHeight": 560,
-        "backgroundColor": "#101218"
+        "backgroundColor": "#1a0f1c"
       }
     ],
     "security": {

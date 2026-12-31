@@ -12,6 +12,7 @@ Orbit installs, opens and updates PABLO's apps on Linux, Windows and Android.
 | Underpass | yes | | yes |
 | Backseat | yes | | yes |
 | YardShift | yes | yes | yes |
+| Spool | yes | yes | yes |
 
 Download it from the [latest release](https://github.com/PABLO-EXT0/Orbit/releases/latest). The plan is in [PLAN.md](PLAN.md).
 
@@ -24,7 +25,7 @@ npm install
 npm run dev
 ```
 
-The interface is plain HTML, CSS and JavaScript in `ui/`. To see it in a browser, serve that folder, for example with `python3 -m http.server -d ui`.
+The interface is plain HTML, CSS and JavaScript in `ui/`. `ui/scene/` draws the islands with three.js, the same world as vortexmc.space. To see it in a browser, serve that folder, for example with `python3 -m http.server -d ui`.
 
 ## Check it
 

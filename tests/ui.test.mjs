@@ -124,13 +124,38 @@ test('the demo backend answers the commands of PLAN.md', async () => {
   assert.equal(states.at(-1).apps.find(a => a.id === 'cueform').status, 'update');
 });
 
-test('every app with artwork has its pictures', () => {
-  const ctx = vm.createContext({ matchMedia: () => ({}) });
-  vm.runInContext(read('core.js') + ';globalThis.out = ART', ctx);
-  for (const [id, a] of Object.entries(ctx.out)) {
-    for (const file of [`img/icon-${id}.${a.icon}`, `img/world-${id}.webp`, ...a.shots.map(d => `img/shot-${id}-${d}.webp`)])
-      assert.ok(existsSync(new URL(file, ui)), file);
+test('every app has its picture, its line and a place in the ring', () => {
+  const ctx = vm.createContext({});
+  vm.runInContext(read('view.js') + ';globalThis.out = { ICONS, TAGS, RING }', ctx);
+  const { ICONS, TAGS, RING } = ctx.out;
+  const ids = JSON.parse(readFileSync(new URL('../backend/catalog.json', import.meta.url), 'utf8')).apps.map(a => a.id);
+  assert.deepEqual([...RING].sort(), [...ids].sort());
+  for (const id of ids) {
+    assert.ok(TAGS[id], id);
+    assert.ok(existsSync(new URL(`img/icon-${id}.${ICONS[id]}`, ui)), id);
   }
+  // pictures the scene hangs on screens and frames
+  for (const file of modules) for (const [, picture] of read(file).matchAll(/'(img\/[\w-]+\.\w+)'/g))
+    assert.ok(existsSync(new URL(picture, ui)), picture);
+});
+
+test('an island sleeps until it is installed, wakes as it downloads, and gets a parcel for an update', () => {
+  const ctx = vm.createContext({ structuredClone });
+  vm.runInContext(read('model.js') + read('demo.js') + read('view.js') + ';globalThis.out = { islands, demoSnapshot }', ctx);
+  const { islands, demoSnapshot } = ctx.out;
+  const snap = demoSnapshot('updates', 'pc');
+  const app = (id, more) => Object.assign(snap.apps.find(a => a.id === id), more);
+  app('boxcar', { status: 'busy', installed: null });
+  app('grabbit', { status: 'busy' });
+  app('underpass', { status: 'fail', installed: null });
+  const of = islands({ snap, progress: { boxcar: { step: 'download', done: 1, total: 2 } } });
+  const see = id => { const { awake, parcel, p } = of.get(id); return [awake, parcel, p]; };
+  assert.deepEqual(see('vidsize'), [false, false, 0]); // not installed
+  assert.deepEqual(see('boxcar'), [false, false, .425]); // installing: colour climbs
+  assert.deepEqual(see('cueform'), [true, true, 0]); // an update waits
+  assert.deepEqual(see('grabbit'), [true, true, 0]); // updating: the parcel comes down
+  assert.deepEqual(see('ledger'), [true, false, 0]); // made for the phone: in colour
+  assert.deepEqual(see('underpass'), [false, false, 0]); // a failed install stays asleep
 });
 
 test('an app with no release yet says so instead of "Not checked yet"', () => {
@@ -144,7 +169,7 @@ test('what a check found, in words', () => {
   const { checkText, headline, demoSnapshot, demoBackend } = load();
   const report = plain({ checked: 5, updates: [], failed: [], offline: false, list_failed: false, notes_failed: false, limited: false, limited_until: null });
   assert.equal(checkText(report), 'Checked. No app updates.');
-  assert.equal(checkText({ ...report, updates: ['Cueform', 'VidSize'] }, '0.2.0'), 'Updates for Cueform and VidSize. Library 0.2.0 is out.');
+  assert.equal(checkText({ ...report, updates: ['Cueform', 'VidSize'] }, '0.2.0'), 'Updates for Cueform and VidSize. Orbit 0.2.0 is out.');
   assert.equal(checkText({ ...report, checked: 0, offline: true, failed: ['Cueform'] }), 'No internet, so nothing was checked.');
   assert.equal(checkText({ ...report, checked: 0, failed: ['Cueform'] }), 'Nothing could be checked. Try again in a little while.');
   assert.match(checkText({ ...report, failed: ['Ledger'] }), /^Could not check Ledger\./);

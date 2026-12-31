@@ -33,10 +33,13 @@ const DEMO_APPS = [
     ['0.4.0', '2026-12-25', ['Lastgig can pause chosen apps while the VPN stays on.']]]],
   ['backseat', 'Backseat', '#f3cf63', [3, 6], [
     ['0.1.0', '2026-12-26', ['First version: see and control your laptop, and use the phone as its microphone.']]]],
+  ['spool', 'Spool', '#eab34a', [88.6, 7.5], [
+    ['0.4.6', '2026-12-28', ['Duplicate videos are readable in the list.']],
+    ['0.4.5', '2026-12-28', ['Find duplicate videos on the computer.']]]],
   ['yardshift', 'YardShift', '#ffb438', [85.0, 18.0], [
     ['0.1.0', '2026-12-26', ['First release: fleet dispatch, truck assignments, and shift tracking.']]]],
 ];
-/* Two apps that could arrive with a newer catalog: Orbit has no artwork for them. */
+/* Two apps that could arrive with a newer catalog: Orbit has no island for them. */
 const DEMO_EXTRA = [
   ['sender', 'File sender', '#4fd1a5', [12.4, 8.1], [['0.2.0', '2026-12-20', ['Send a whole folder.']], ['0.1.0', '2026-12-01', ['First version.']]]],
   ['quota', 'Quota watcher', '#6ec8ff', [5.6, 3.2], [['1.1.0', '2026-12-18', ['A warning before the month runs out.']]]],

@@ -51,6 +51,7 @@ impl Source for Samples {
             "Underpass" => "underpass",
             "Backseat" => "backseat",
             "YardShift" => "yardshift",
+            "Spool" => "spool",
             other => other,
         };
         if self.unreleased {
@@ -114,6 +115,7 @@ async fn every_app_reads_on_every_platform() {
             "lastgig 0.1.0",
             "ledger 2.0.112",
             "sleeve 0.5.0",
+            "spool 0.4.6",
             "underpass 0.4.0",
             "vidsize 0.1.10",
             "vortexmc 1.3.4",
@@ -276,6 +278,7 @@ async fn feed_branches_and_signed_names() {
         "underpass",
         "backseat",
         "yardshift",
+        "spool",
     ] {
         let app = app(id);
         for platform in app.platforms.keys().copied() {

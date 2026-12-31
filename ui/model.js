@@ -65,7 +65,7 @@ function stepHint(p, self, now = Date.now()) {
     close: 'Asking it to close.',
     install: 'Putting the new version in place.',
     confirm: 'Android is asking. If you see no question, press Install.',
-    reopen: self ? 'Library restarts now. The window closes for a moment.' : 'Opening the new version.',
+    reopen: self ? 'Orbit restarts now. The window closes for a moment.' : 'Opening the new version.',
   }[p?.step] ?? 'Getting ready.';
 }
 
@@ -94,7 +94,7 @@ function checkText(r, orbitUpdate) {
   if (!r.checked && r.failed.length) return ['Nothing could be checked. Try again in a little while.', limit].filter(Boolean).join(' ');
   return [
     r.updates.length ? `Updates for ${listText(r.updates)}.` : r.failed.length ? null : 'Checked. No app updates.',
-    orbitUpdate && `Library ${orbitUpdate} is out.`,
+    orbitUpdate && `Orbit ${orbitUpdate} is out.`,
     r.failed.length && `Could not check ${listText(r.failed)}. Try again in a little while.`,
     r.list_failed && 'The app list could not be refreshed.',
     limit || (r.notes_failed && 'Some release notes could not be read.'),
@@ -114,9 +114,9 @@ function headline(snap, progress = {}, now = Date.now()) {
     const n = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][w.length] ?? w.length;
     return [`${n} update${w.length > 1 ? 's' : ''}`, `${listText(w.map(a => a.name))}. ${toFetch(w)}`];
   }
-  if (snap.orbit_update) return ['Library update', `Library ${snap.orbit_update} is ready.`];
+  if (snap.orbit_update) return ['Orbit update', `Orbit ${snap.orbit_update} is ready.`];
   if (failed) return [failed === 1 ? 'One app failed' : failed + ' apps failed', 'Open it to see what to do.'];
-  if (snap.checked_at == null) return ['Not checked yet', 'Library has not read the app list.'];
+  if (snap.checked_at == null) return ['Not checked yet', 'Orbit has not read the app list.'];
   if (!snap.apps.some(isInstalled)) return ['Nothing here yet', 'Pick the first app to install.'];
   return ['All up to date', checkedText(snap.checked_at, now)];
 }
