@@ -1,20 +1,20 @@
 {
-  "version": "0.1.19",
-  "notes": "- Merge pull request #22 from PABLO-EXT0/claude/project-thread-bdwfhh (f7620ed)\n- Take Sweep out of the app for now (9ba7865)\n- test: run the layout test in real time, so resizes reach the page (500f0ee)\n- Keep Library covers, panels and controls responsive across window sizes (bd7d3ba)\n- Introduce Library with swipeable covers, native app management and full-size screenshots (d72574e)\n- feat: add YardShift app page, sunset planet, icon, and catalog entry (bb90923)\n- Merge pull request #21 from PABLO-EXT0/claude/project-thread-rbsgs0 (d02cc34)\n- fix: hidden names in a filter, switches, pages over the planets; describe the Map (bdfa63a)\n- feat: Orbit's main screen is the Map (d256631)\n- Merge pull request #20 from PABLO-EXT0/claude/project-thread-fxgjot (db355d7)",
-  "pub_date": "2026-12-31T17:12:11Z",
+  "version": "0.1.20",
+  "notes": "- Merge pull request #23 from PABLO-EXT0/claude/project-thread-bi6wmv (7968ce1)\n- New look: every app is an island over the city, and add Spool (e1ee4ef)\n- Merge pull request #22 from PABLO-EXT0/claude/project-thread-bdwfhh (f7620ed)\n- Take Sweep out of the app for now (9ba7865)\n- test: run the layout test in real time, so resizes reach the page (500f0ee)\n- Keep Library covers, panels and controls responsive across window sizes (bd7d3ba)\n- Introduce Library with swipeable covers, native app management and full-size screenshots (d72574e)\n- feat: add YardShift app page, sunset planet, icon, and catalog entry (bb90923)\n- Merge pull request #21 from PABLO-EXT0/claude/project-thread-rbsgs0 (d02cc34)\n- fix: hidden names in a filter, switches, pages over the planets; describe the Map (bdfa63a)",
+  "pub_date": "2026-12-31T21:59:17Z",
   "platforms": {
     "linux-x86_64": {
-      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.19/Orbit_0.1.19_amd64.AppImage",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnVYektFenZIOVhJTVY1UmdiVTRpOVYxNE16NGhoWG5IWVpPRUZJMEthWUUzSUZsVFV4bXBlUEdncjdmcjFRc1BidEV6QVkrUVJYN2dqY2NvbW9RU3dJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NzM3MTMwCWZpbGU6T3JiaXRfMC4xLjE5X2FtZDY0LkFwcEltYWdlCkF3dEpneTNxcHRaOVlaNWJIMU8yMHllNmtSbTdoZ2djaGpKaW84cGhOcUxaaVBrbHlQazY3OHg2VGNuMURIdy8xc1UyMzBMNzd0UUxwdG1rU2U3M0NBPT0K"
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.20/Orbit_0.1.20_amd64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnVZWHkwTk5JYkxYZFlLUHVLUVRsY3NJUEpYSmRjV1ZFLzA0SXdERzBlS2JKV05GMkpZTVR6cndJWHAyQ0VKcytMWGdEMG9aaTlrMmN5TzdVU1Y0RndvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NzU0MzU2CWZpbGU6T3JiaXRfMC4xLjIwX2FtZDY0LkFwcEltYWdlCnk5RVZ4d2JvQ3ROby9BUEVmcjJwZWhtTk51RGdYUjBwVGVKWGczNGFzem1DYVFOSlREbEdrWjBtNEY0RTNEaXRGeXE5N3hpeE5QQ09lTkhiVzFBdkR3PT0K"
     },
     "windows-x86_64": {
-      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.19/Orbit_0.1.19_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdmw0dFNSYjVZeTU3L0VhakloL3liU3hnTTNEQ2pGLzBnTWZXeFUwa09CMGlPVGdoZHlUTkhkMG9QeTNPU2J0czdpMnUyZ1dHRXlJMXVyd2liV1hZNFFBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NzM3MTMwCWZpbGU6T3JiaXRfMC4xLjE5X3g2NC1zZXR1cC5leGUKdHdWbkVPUVRkYW5IMlV5N3FGbWEwN2VDdGVjSitGOVRHNFRndWxBa2NFRDlFS3VyYk11amk2ZVhxQWY4VHYwRG4rUUNvNzhtdG5qQnVxRURXa1k5Qmc9PQo="
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.20/Orbit_0.1.20_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdmxxdDZFREhvaFR6Zncya2hJbExRNHExNDJTY3NqK0MxQmIza0RBNXVIM1N0WUNQZ213M29FTGdCZ1JLb3lNd1lockJJV0RlQ1lsR0IxUnYzNVlQL2cwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NzU0MzU3CWZpbGU6T3JiaXRfMC4xLjIwX3g2NC1zZXR1cC5leGUKU2ZNZnBLbVFUM0UwV3IzRXNyZGVkRll6R3pXRlRWclRnNmkwaDZ6Zzk3MFRjcENQbHBIMndaUTNhNjQrRWE1QVhNZitXck1vSlFKVEVtTzhOc0dyQ1E9PQo="
     },
     "android-aarch64": {
-      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.19/Orbit-0.1.19-android-arm64.apk",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnBhc3BOeGswaFU0Q2R5OHJGM2xTM1p1NUYyRndLUkxsSDJJd3BITWpCQ3pFdGg5ZEpJVlhKNDFQZU9vTUZ6ZVRrZDRwK0xXb0tIUXNHajR2QytyR3drPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NzM3MTMxCWZpbGU6T3JiaXQtMC4xLjE5LWFuZHJvaWQtYXJtNjQuYXBrCktOakxna1JBdnloQmQ4SW4wcUpHOEMyZFpDUGd0dzROSmlZVWxWU3ptcmJReld5dXJFOHFSRU1mSVBQMWpOb3hHRExQWnpDb3dvV2RvZ0hKdGFjTEN3PT0K",
-      "sha256": "42992ade72644d36a8540982f59bcb076bcc9ba8c4cfb6e734bd33b36ca9fd3e"
+      "url": "https://github.com/PABLO-EXT0/Orbit/releases/download/orbit-v0.1.20/Orbit-0.1.20-android-arm64.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRZEd6dkcxaTlwdnNKSEdDWWVtcnNlbUJ3UHdNRUFYWWRYbk55cURIMlUzKzRHYTVBVS9pa0l0S2pCYjN4LzBpemIvYmFydWhONFJwQzZJTjFTWE1WYWR5MHRNU0VFR0F3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NzU0MzU3CWZpbGU6T3JiaXQtMC4xLjIwLWFuZHJvaWQtYXJtNjQuYXBrCjV2U3E5c05NQkpZTDV0YWpLSnNsbE01MloxRlYyQ1N5azJEQU5rQnY1RGVnb1JLYTNNMmxYVTJyS3cxa3dnZU0yVzRPWnFKSFZxNThhSzJMclJBekNRPT0K",
+      "sha256": "afaa35c2285f1ad76ea3cbdc4a9a8fc7d2e781e97739b3a15a4a18d8af02e86d"
     }
   }
 }
