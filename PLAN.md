@@ -22,16 +22,16 @@ This file is the source of truth for the build. The working mockup is in `mockup
 ## Screens
 | Screen | What it does |
 |---|---|
-| Map (home) | Orbit's golden planet in the middle and each app at its own place around it (ui/map.js). Apps not installed or not made for this device are pale. A gold label means an update. Filters by category, search, and a pause for the motion. Click a planet for its page; wind the ring round Orbit to check for updates. |
-| App page | Install, Update, Open, Remove, installed and newest version, size, notes for the last five versions, one picture |
+| Islands (home) | Every app is an island in one ring over the city (ui/scene/world.js). Not installed: asleep in grey clay, and colour climbs it while it downloads. An update: a parcel on a parachute. The middle says what there is to do. Without WebGL 2 the same apps are a flat grid. |
+| One island | Open, Update or Install (the button shows the progress and stops it), and Details: installed and newest version, size, notes for the last five versions, go back, remove |
 | Updates | What is out, what changed, Update one or all, recent installs |
-| Settings | Daily check, ask above 100 MB, Wi-Fi only (phone), keep the previous version (PC), update on its own, one notification, Check now, Orbit's version |
+| Settings | The night desk. Daily check, ask above 100 MB, Wi-Fi only (phone), keep the previous version (PC), update on its own, one notification, calm motion, Check now, Orbit's version |
 
 States of an app: `none` (not made for this device), `absent`, `update`, `ok`, `busy`, `fail`, plus `unknown` (installed, version not recognised: offer Update). A failed job says what happened and what to do, and leaves the installed app as it was. No internet: installed apps still open, the time of the last check is shown.
 
 ## Code layout
 ```
-ui/                    from mockup/: core.js, orbit.js, *.css, img, fonts; data.js becomes api.js (Tauri) + demo.js (browser)
+ui/                    core.js (actions), view.js (words and buttons), scene/ (the 3D world), api.js (Tauri), demo.js (browser)
 crates/orbit-core/       no Tauri, all unit tested: catalog, feeds, verify, download, notes, state
 crates/orbit-android/    Tauri plugin, Kotlin: installed packages, install, open, remove
 src-tauri/             commands, jobs, schedule, tray-free window, platform/linux.rs, platform/windows.rs, self_update.rs

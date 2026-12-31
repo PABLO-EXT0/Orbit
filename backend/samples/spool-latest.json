@@ -1,0 +1,22 @@
+{
+  "version": "0.4.6",
+  "notes": "- v0.4.6: keep duplicate video groups readable in scrollable dialog (3e6f783)\n- v0.4.5: add desktop Find Duplicates button and review/trash/delete modal (48021d3)\n- v0.4.4: bundle static spool-relay as resource to prevent AppImage patchelf SEGV (cc85f92)\n- v0.4.3: fix Android remote mode resume/favorite/pin routing, auto-failover on Wi-Fi loss, and startup race (11abaa9)\n- v0.4.2: include /usr/sbin:/sbin in relay installer PATH for ufw and fix systemd spoold handoff (f81c623)\n- v0.4.1: fix remux/unseekable seek reset to 0 and stop audio on PiP close (72916af)\n- v0.4.1: fix spool-relay --port flag in SSH installer and auto-restart stale spoold on upgrade (2ed9eaf)\n- v0.4.0: automatic private remote access via self-hosted blind VPS relay, 1m background lock, decoy lock button, and auto-remove missing files (560a4f2)\n- v0.3.1: auto-lock on close/2m inactivity, hide lock UI in decoy, offline pin progress bar, and clean player header spacing (1bf14cf)\n- v0.3.0: auto-install always-on background service and align Android header refresh button (faeb9d9)",
+  "pub_date": "2026-12-28T11:44:14Z",
+  "platforms": {
+    "linux-x86_64": {
+      "url": "https://github.com/PABLO-EXT0/Spool/releases/download/spool-v0.4.6/Spool-0.4.6-linux-x86_64.AppImage",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTaTQvUmwyM1hsM3JEbzg0VjlLbmkrMHdBeXBUbGJRdnVTdW40Q05rOEJIQk5FYUdXV3hsVWxYS3RKbFBLM3VBS25QMUpkYkZadmRCMDIwNFo4SXpQRlRxRy9xamc3VUFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDU4MjUzCWZpbGU6U3Bvb2wtMC40LjYtbGludXgteDg2XzY0LkFwcEltYWdlCXZlcnNpb246MC40LjYKVTEveWkzcURsWnNFbTlrTnkwQjRwdi9IcnFvVlJHV2ZNVDVkQkRiTldzQ0xmUnF3UkFocTJMSVRqRUVxS3M4V2d1Mjd4VmRaUnZNUjVFU0VXMUhIQ1E9PQo=",
+      "sha256": "e6f27b518272bcbe4fc0b7780e71572ed57b57310985879701d8b45d013b3b0a"
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/PABLO-EXT0/Spool/releases/download/spool-v0.4.6/Spool-0.4.6-windows-x86_64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTaTQvUmwyM1hsM24rdlNOalJQK1FSZEVoVVFFZ3RrTXYzNWx4VkkxY0cxb05CODZ2OHIwbGFScHdwN1k2QnhIV2ExMC9lMGcrZFRVNGxuR3pSOEQyWXlSYXhOMXlTcFFVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDU4MjU0CWZpbGU6U3Bvb2wtMC40LjYtd2luZG93cy14ODZfNjQtc2V0dXAuZXhlCXZlcnNpb246MC40LjYKTHBabG5HVWhMTFNueVRWVzVRNy9nRldTa2czSVNRYlhqTTAxVVgzQnF2Z01GN0pkTTJ1L05Dc3c0NWhHSFcvRGRSNFpOdW9qS1BGK3RjUFhETlZ4Q1E9PQo=",
+      "sha256": "9d105a3730df30e02f7a0eb74cccdbeb1a61c75d22a6fd437d83ff2c6ec0c342"
+    },
+    "android-aarch64": {
+      "url": "https://github.com/PABLO-EXT0/Spool/releases/download/spool-v0.4.6/Spool-0.4.6-android-arm64.apk",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTaTQvUmwyM1hsM3NabkoyK2ZKMHNMVzVzQ0RFVzhCMm1hQ3d2Wmo5UEdpQk9pSW85Q3ExcCt1SnQ2NDU5dmxFVUlqRTZyTFJKQytKZkQva3krQThvcXdibDVMQndXSkEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDU4MjU0CWZpbGU6U3Bvb2wtMC40LjYtYW5kcm9pZC1hcm02NC5hcGsJdmVyc2lvbjowLjQuNgpEUnkzVHQvRERsODA0OUlRd2hWdWMvSmlhME1QM2Vtak9IdVhHbURPTnBtbVhFSzAwOGc1cW8vUm1LNlByYTN6N2dlbkdpZy9LL2lWbWpReHBFb21BUT09Cg==",
+      "sha256": "003142de2e4dec59def5defd498ea4bd6de0dfe2f75f62137cf1c80a6d0b8916"
+    }
+  }
+}

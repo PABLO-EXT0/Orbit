@@ -20,6 +20,7 @@
         <package android:name="space.vortexmc.underpass" />
         <package android:name="space.vortexmc.backseat" />
         <package android:name="space.vortexmc.yardshift" />
+        <package android:name="dev.pabloext0.spool" />
     </queries>
 
     <application>
