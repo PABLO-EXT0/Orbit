@@ -31,14 +31,19 @@ export function stage(canvas, { glow = .8, from = 1, expo = 1, vig = .35, shadow
     { t: { value: main.texture }, a: { value: mips[0][0].texture }, b: { value: mips[1][0].texture }, c: { value: mips[2][0].texture }, d: { value: mips[3][0].texture }, g: { value: glow }, e: { value: expo }, v: { value: vig }, s: { value: 0 }, dim: { value: 1 }, tint: { value: V(1, 1, 1) } });
   const full = new T.Mesh(new T.PlaneGeometry(2, 2), out), QS = new T.Scene(), qc = new T.Camera(); full.frustumCulled = false; QS.add(full);
   const draw = (m, to) => { full.material = m; R.setRenderTarget(to); R.render(QS, qc); };
-  let pr = Math.min(devicePixelRatio || 1, sharp), drawn = 0, w = 0, h = 0, dead = false, last = 0, slow = 0, n = 0;
+  /* Never draw more dots than a middling graphics card can fill at full speed, however sharp the screen is. */
+  const budget = matchMedia('(pointer: coarse)').matches ? 1.3e6 : 1.7e6;
+  let pr = Math.min(devicePixelRatio || 1, sharp, Math.max(.85, Math.sqrt(budget / (innerWidth * innerHeight)))), drawn = 0, w = 0, h = 0, dead = false, last = 0, slow = 0, n = 0, tried = null, held = false;
   const tickers = [], sizers = [];
   function size() {
     w = canvas.clientWidth || innerWidth; h = canvas.clientHeight || innerHeight; R.setPixelRatio(pr); R.setSize(w, h, false);
     const x = Math.round(w * pr), y = Math.round(h * pr); main.setSize(x, y); mips.forEach((m, i) => m.forEach((q) => q.setSize(Math.max(2, x >> (i + 1)), Math.max(2, y >> (i + 1)))));
     cam.aspect = w / h; sizers.forEach((f) => f(w, h)); cam.updateProjectionMatrix();
   }
+  /* Shadows are the second drawing of the whole scene: refresh them every other frame, and only for lights that are on. */
+  let odd = false;
   function render() {
+    odd = !odd; S.traverseVisible((q) => { if (q.isLight && q.castShadow) { q.shadow.autoUpdate = false; if ((odd && q.intensity > 0) || !q.shadow.map) q.shadow.needsUpdate = true; } });
     R.setRenderTarget(main); R.clear(); R.render(S, cam);
     let src = main.texture;
     mips.forEach(([a, b], i) => { const m = i ? blur : bright; m.uniforms.t.value = src; if (i) blur.uniforms.d.value.set(1 / a.width, 0); draw(m, i ? b : a); if (!i) { blur.uniforms.t.value = a.texture; blur.uniforms.d.value.set(1 / a.width, 0); draw(blur, b); } blur.uniforms.t.value = b.texture; blur.uniforms.d.value.set(0, 1 / a.height); draw(blur, a); src = a.texture; });
@@ -51,7 +56,13 @@ export function stage(canvas, { glow = .8, from = 1, expo = 1, vig = .35, shadow
     if (ms - drawn < (still ? 120 : 14)) return; drawn = ms;
     const d = ms - last; last = ms; if (d > 400) { step(.016); render(); return; }
     if (still) { step(Math.min(.12, d / 1000)); render(); return; }
-    if (n++ > 50) { slow = mix(slow, d, .05); if (slow > 24 && pr > .8) { pr = Math.max(.75, pr * .8); slow = 12; n = 0; size(); } }
+    if (n++ > 50) {
+      slow = slow ? mix(slow, Math.min(d, 100), .05) : Math.min(d, 100);
+      /* Drawing less sharply only helps if the card was the limit. If a step down bought nothing (a system held to 30 frames
+         to save power, say), go back up and leave it. The limit is above the 21 ms a capped 144 Hz screen gives. */
+      if (tried && n > 90) { if (slow > tried.slow * .9) { pr = tried.pr; size(); held = true; } tried = null; n = 51; }
+      else if (!tried && !held && slow > 22 && pr > .8) { tried = { pr, slow }; pr = Math.max(.75, pr * .8); slow = 0; n = 0; size(); }
+    }
     step(Math.min(.05, d / 1000)); render();
   }
   addEventListener('resize', size);
@@ -62,11 +73,13 @@ export function stage(canvas, { glow = .8, from = 1, expo = 1, vig = .35, shadow
   me.compile = () => { R.setRenderTarget(main); return R.compileAsync(S, cam); };
   me.prime = (part) => {
     const was = []; part.traverse((q) => { was.push([q, q.visible, q.frustumCulled]); q.visible = true; q.frustumCulled = false; });
+    /* shadows have shaders of their own: draw them too */
+    S.traverse((q) => { if (q.isLight && q.castShadow) q.shadow.needsUpdate = true; });
     main.scissor.set(0, 0, 1, 1); main.scissorTest = true; R.setRenderTarget(main); R.render(S, cam); main.scissorTest = false;
     was.forEach(([q, v, c]) => { q.visible = v; q.frustumCulled = c; });
   };
   /* start judging the frame rate afresh, so getting ready doesn't count against it */
-  me.settle = () => { n = 0; slow = 0; };
+  me.settle = () => { n = 0; slow = 0; tried = null; };
   window.stageNow = me; return me;
 }
 
