@@ -69,7 +69,7 @@ pub fn install(
 ) -> Result<(), String> {
     if !is_version(version) {
         return Err(format!(
-            "{} has a version number Orbit cannot read. Check for updates again.",
+            "{} has a version number Skydock cannot read. Check for updates again.",
             app.name
         ));
     }
@@ -133,7 +133,7 @@ pub fn open(app: &CatalogApp) -> Result<(), String> {
     }
     command.spawn().map(drop).map_err(|e| {
         format!(
-            "{} did not start ({e}). Install it again from Orbit.",
+            "{} did not start ({e}). Install it again from Skydock.",
             app.name
         )
     })
@@ -162,7 +162,7 @@ pub fn rollback(app: &CatalogApp) -> Result<(), String> {
     let previous = cache.join("previous");
     let version = fs::read_to_string(previous.join("version")).map_err(|e| {
         format!(
-            "The kept copy of {} cannot be read ({e}). Install it again from Orbit.",
+            "The kept copy of {} cannot be read ({e}). Install it again from Skydock.",
             app.name
         )
     })?;
@@ -281,7 +281,7 @@ fn run_package(
     // empty folder so that no stray DLL beside it gets loaded.
     let work = tempfile::tempdir().map_err(|e| {
         format!(
-            "Orbit could not make a temporary folder ({e}). Free some disk space and try again."
+            "Skydock could not make a temporary folder ({e}). Free some disk space and try again."
         )
     })?;
     match kind {
@@ -296,7 +296,7 @@ fn run_package(
             let setup = work.path().join("setup.exe");
             fs::copy(file, &setup).map_err(|e| {
                 format!(
-                    "Orbit could not copy the installer ({e}). Free some disk space and try again."
+                    "Skydock could not copy the installer ({e}). Free some disk space and try again."
                 )
             })?;
             let args: &[&str] = if kind == InstallKind::Inno {
@@ -358,7 +358,7 @@ fn ensure_closed(name: &str, exe: &Path) -> Result<(), String> {
 
 fn for_all_users(name: &str) -> String {
     format!(
-        "{name} was installed for all users of this PC, so Orbit cannot change it. Update or remove it in Windows Settings, under Apps."
+        "{name} was installed for all users of this PC, so Skydock cannot change it. Update or remove it in Windows Settings, under Apps."
     )
 }
 
@@ -376,7 +376,7 @@ struct Entry {
 fn uninstall_key(app: &CatalogApp) -> Result<String, String> {
     let bad = || {
         format!(
-            "Orbit's app list has a bad entry for {}. Update Orbit.",
+            "Skydock's app list has a bad entry for {}. Update Skydock.",
             app.name
         )
     };
@@ -465,7 +465,7 @@ fn version_in(text: &str) -> Option<String> {
 fn program(app: &CatalogApp) -> Result<PathBuf, String> {
     let missing = || {
         format!(
-            "Orbit cannot find the {} program. Install it again.",
+            "Skydock cannot find the {} program. Install it again.",
             app.name
         )
     };
@@ -768,7 +768,7 @@ fn cache_dir(id: &str) -> Result<PathBuf, String> {
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
     if !safe {
-        return Err("Orbit's app list has a bad app id. Update Orbit.".into());
+        return Err("Skydock's app list has a bad app id. Update Skydock.".into());
     }
     Ok(local_app_data()?
         .join(r"space.vortexmc.orbit\installers")

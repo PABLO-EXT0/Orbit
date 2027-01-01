@@ -66,6 +66,7 @@
 .flat .mid{left:0;right:0;top:92px;margin:0 auto;transform:none!important}.flat .mid h1{font-size:34px}.flat .mid p{margin:6px 0 10px}
 .flat .say>.icon{display:block;width:96px;height:96px;margin-bottom:14px;animation:bob 4s ease-in-out infinite alternate}@keyframes bob{to{transform:translateY(-10px)}}.flat.isle{background:radial-gradient(circle at 30% 40%,color-mix(in srgb,var(--c) 30%,#1a0f1c),#140c18 70%)}
 .flat.phone .labels{inset:226px 12px 96px;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.flat.phone .mid{width:90%;top:76px}
+.lifting{width:112px;height:112px;justify-self:center;animation:bob 1.6s ease-in-out infinite alternate}
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation-duration:.01s!important}}
 /* the phone rules above must not outweigh the states */
 .app.phone.pan .panel{transform:none}

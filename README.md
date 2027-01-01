@@ -1,6 +1,6 @@
-# Orbit
+# Skydock
 
-Orbit installs, opens and updates PABLO's apps on Linux, Windows and Android.
+Skydock (called Orbit until 0.1.20) installs, opens and updates PABLO's apps on Linux, Windows and Android.
 
 | App | Linux | Windows | Android |
 |---|---|---|---|
@@ -14,7 +14,8 @@ Orbit installs, opens and updates PABLO's apps on Linux, Windows and Android.
 | YardShift | yes | yes | yes |
 | Spool | yes | yes | yes |
 
-Download it from the [latest release](https://github.com/PABLO-EXT0/Orbit/releases/latest). The plan is in [PLAN.md](PLAN.md).
+Download it from the [latest release](https://github.com/PABLO-EXT0/Orbit/releases/latest). The plan is in [PLAN.md](PLAN.md). The repository, app id, file names and internal names still say
+Orbit, because installed copies depend on them.
 
 ## Run it
 
@@ -54,7 +55,7 @@ Android is built by the checks on GitHub.
 
 ## Uninstall
 
-Windows: Settings > Apps > Installed apps > Orbit > Uninstall. Apps you installed through Orbit stay, and are
+Windows: Settings > Apps > Installed apps > Skydock > Uninstall. Apps you installed through Skydock stay, and are
 uninstalled the same way.
 
 ## Code signing policy
@@ -66,7 +67,7 @@ Author, reviewer and approver: [PABLO-EXT0](https://github.com/PABLO-EXT0)
 
 ## Privacy
 
-Orbit has no telemetry, no analytics and no account. It connects to GitHub to read the list of apps and their
+Skydock has no telemetry, no analytics and no account. It connects to GitHub to read the list of apps and their
 versions, and to download the ones you install or update. Updating apps by itself is off unless you turn it on.
 
 ## License

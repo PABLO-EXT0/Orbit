@@ -233,7 +233,7 @@ impl Hub {
     fn save(&self, data: &Data) {
         // Only memory of what was seen: failing to write it must not fail a job.
         if let Err(error) = data.store.save(&self.dir.join("state.json")) {
-            eprintln!("Orbit could not save its state: {error}");
+            eprintln!("Skydock could not save its state: {error}");
         }
     }
 
@@ -314,7 +314,7 @@ impl Hub {
         let app = data
             .catalog
             .app(id)
-            .ok_or("Orbit does not know this app.")?;
+            .ok_or("Skydock does not know this app.")?;
         let platform = Platform::current()
             .filter(|p| app.platforms.contains_key(p))
             .ok_or_else(|| format!("{} is not made for this device.", app.name))?;
@@ -389,7 +389,7 @@ impl Hub {
                 .and_then(|()| std::fs::write(self.dir.join("catalog.json"), &bytes))
                 .and_then(|()| std::fs::write(self.dir.join("catalog.json.sig"), signature));
             if let Err(error) = written {
-                eprintln!("Orbit could not keep the new app list: {error}");
+                eprintln!("Skydock could not keep the new app list: {error}");
             }
         }
         true
@@ -590,7 +590,7 @@ impl Hub {
                 })
                 .collect();
             if let Some(version) = &data.orbit_update {
-                out.push((format!("orbit@{version}"), "Orbit".into()));
+                out.push((format!("orbit@{version}"), "Skydock".into()));
             }
             if out.iter().all(|(key, _)| data.store.notified.contains(key)) {
                 return;
@@ -626,7 +626,7 @@ impl Hub {
         let cancelled = {
             let mut data = self.data();
             if data.jobs.contains_key(SELF) {
-                return Err("Orbit is updating itself. Wait until that is done.".into());
+                return Err("Skydock is updating itself. Wait until that is done.".into());
             }
             if data.jobs.contains_key(id) {
                 return Ok(());
@@ -1082,7 +1082,7 @@ impl Hub {
     #[cfg(target_os = "android")]
     async fn question(&self, id: &str, stop: bool) -> Result<(), String> {
         let label = if id == SELF {
-            "Orbit".to_string()
+            "Skydock".to_string()
         } else {
             self.app(id)?.0.name
         };
@@ -1107,7 +1107,7 @@ impl Hub {
                 .map_err(|e| e.to_string())??;
             if metered {
                 return Err(
-                    "Orbit only downloads on Wi-Fi. Connect to Wi-Fi, or change it in Settings."
+                    "Skydock only downloads on Wi-Fi. Connect to Wi-Fi, or change it in Settings."
                         .into(),
                 );
             }
@@ -1135,7 +1135,7 @@ impl Hub {
         {
             let mut data = self.data();
             if data.jobs.contains_key(id) {
-                return Err(format!("Orbit is still working on {}.", app.name));
+                return Err(format!("Skydock is still working on {}.", app.name));
             }
             let view = Self::view(&data, &app);
             left = view.installed.or(view.newest);
@@ -1182,7 +1182,7 @@ impl Hub {
                 "auto" => &mut settings.auto,
                 "keep" => &mut settings.keep,
                 "wifi" => &mut settings.wifi,
-                _ => return Err("Orbit does not have this setting.".into()),
+                _ => return Err("Skydock does not have this setting.".into()),
             } = value;
             data.store
                 .save(&self.dir.join("state.json"))
@@ -1198,7 +1198,7 @@ impl Hub {
             let app = data
                 .catalog
                 .app(id)
-                .ok_or("Orbit does not know this app.")?;
+                .ok_or("Skydock does not know this app.")?;
             (app.clone(), Self::view(&data, app).releases)
         };
         if !releases.is_empty() {
@@ -1224,7 +1224,7 @@ fn show(handle: &AppHandle, title: &str, body: &str) -> Result<(), String> {
 #[cfg(not(target_os = "android"))]
 fn show(_handle: &AppHandle, title: &str, body: &str) -> Result<(), String> {
     let mut note = notify_rust::Notification::new();
-    note.appname("Orbit").summary(title).body(body);
+    note.appname("Skydock").summary(title).body(body);
     #[cfg(target_os = "linux")]
     note.hint(notify_rust::Hint::SuppressSound(true));
     // An AppImage has no icon in the system's theme, so hand over the file.

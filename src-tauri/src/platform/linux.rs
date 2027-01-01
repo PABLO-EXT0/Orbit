@@ -214,7 +214,7 @@ fn kind(app: &CatalogApp) -> Result<Kind> {
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
     if !id_ok {
-        return Err("The app list has a bad app id. Update Orbit and try again.".into());
+        return Err("The app list has a bad app id. Update Skydock and try again.".into());
     }
     match app.platforms.get(&Platform::LinuxX64).map(|p| p.kind) {
         Some(InstallKind::Appimage) => Ok(Kind::AppImage),
@@ -582,7 +582,7 @@ impl Linux {
                 .filter(|p| p.is_absolute())
         };
         let home = absolute("HOME")
-            .ok_or("Orbit cannot find your home folder. Set HOME and start Orbit again.")?;
+            .ok_or("Skydock cannot find your home folder. Set HOME and start Skydock again.")?;
         Ok(Self {
             data: absolute("XDG_DATA_HOME").unwrap_or_else(|| home.join(".local/share")),
             config: absolute("XDG_CONFIG_HOME").unwrap_or_else(|| home.join(".config")),
@@ -1364,7 +1364,7 @@ impl Linux {
         });
         let Some((terminal, args)) = found else {
             return Err(format!(
-                "Orbit found no terminal to show the pairing code in. Run {} in one.",
+                "Skydock found no terminal to show the pairing code in. Run {} in one.",
                 pair.display()
             ));
         };

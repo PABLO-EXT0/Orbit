@@ -12,6 +12,8 @@ use tauri::AppHandle;
 pub mod android;
 #[cfg(target_os = "linux")]
 mod appimagelauncher;
+#[cfg(target_os = "linux")]
+pub mod own_entry;
 // Only Linux asks, but the window type is part of every system's interface.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod hyprland;
@@ -241,7 +243,7 @@ mod system {
 mod system {
     use super::*;
 
-    const NO: &str = "Orbit cannot install apps on this system.";
+    const NO: &str = "Skydock cannot install apps on this system.";
 
     pub fn installed(_: &AppHandle, _: &CatalogApp, _: &[String]) -> Result<Option<Found>, String> {
         Ok(None)
