@@ -26,6 +26,32 @@ export function scaleGeo() {
   for (let j = 0; j < W; j++) for (let i = 0; i < U; i++) { const a = j * (U + 1) + i, b = a + U + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
+/* The flower of armor that holds Underpass's scale, as the app draws it: three rings of petals, lower in front so the
+   scale stays in sight. It is one mesh that never moves. Only the light in its veins runs down into the scale. */
+function flower(p, size) {
+  const U = 6, W = 14, RING = [[7, 1.12, .37, .03, 0, .32, 1.02], [8, 1.36, .42, .015, .4, .16, .92], [9, 1.56, .44, 0, .1, .02, .66]];
+  const pos = [], col = [], leaf = [], idx = [], violet = C('#3a1fc0'), teal = C('#00b49c'), night = C('#120c28');
+  RING.forEach(([n, len, wd, y0, off, root, bend], ring) => { for (let k = 0; k < n; k++) {
+    const a = (k + off) / n * PI * 2, low = 1 - .5 * Math.max(0, Math.cos(a - .6)), base = pos.length / 3, id = (k * .618 + ring * .37) % 1;
+    for (let j = 0; j <= W; j++) for (let i = 0; i <= U; i++) {
+      const u = i / U * 2 - 1, v = j / W; let c = 0, s = 0; for (let m = 0; m < 6; m++) { const w = v * (m + .5) / 6, b = root * low + bend * low * w * w * 1.6; c += Math.cos(b); s += Math.sin(b); }
+      const lean = root * low + bend * low * v * v, half = wd * Math.max(0, Math.sin(PI * Math.min(1, .1 + .9 * v ** .82))) ** .8, cup = u * u * half * .5 * (.35 + v);
+      const x = u * half, y = len * v * s / 6 + y0 + Math.cos(lean) * cup, r = .03 + len * v * c / 6 - Math.sin(lean) * cup;
+      pos.push(x * Math.cos(a) + r * Math.sin(a), y, r * Math.cos(a) - x * Math.sin(a));
+      const tint = violet.clone().lerp(teal, smooth((v - .3) / .75)).lerp(night, .75 * (1 - smooth(v / .55))); if (Math.max(Math.abs(u), v) > .8) tint.lerp(teal, .45);
+      col.push(tint.r, tint.g, tint.b); leaf.push(u, v, id);
+    }
+    for (let j = 0; j < W; j++) for (let i = 0; i < U; i++) { const q = base + j * (U + 1) + i, w = q + U + 1; idx.push(q, w, q + 1, q + 1, w, w + 1); }
+  } });
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(col, 3)); g.setAttribute('leaf', new T.Float32BufferAttribute(leaf, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const time = { value: 0 }, m = std('#fff', .34, { metalness: .3, vertexColors: true, side: T.DoubleSide });
+  m.customProgramCacheKey = () => 'flower';
+  m.onBeforeCompile = (s) => { s.uniforms.uRun = time;
+    s.vertexShader = 'attribute vec3 leaf;varying vec3 vLeaf;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeaf=leaf;');
+    s.fragmentShader = 'uniform float uRun;varying vec3 vLeaf;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float u=vLeaf.x,v=vLeaf.y,au=abs(u);float vein=exp(-u*u*260.)+.5*exp(-pow(abs(fract((v*1.1-au*.55)*6.)-.5)*9.,2.))*smoothstep(.9,.2,au)*smoothstep(.02,.2,au);float run=pow(.5+.5*sin(v*7.+au*2.+uRun*3.+vLeaf.z*6.283),5.);totalEmissiveRadiance+=vColor.rgb*.3+vec3(.16,.75,.8)*vein*(.12+run)*smoothstep(1.,.75,v);}'); };
+  const o = add(p, g, m); o.scale.setScalar(size);
+  return (t) => { time.value = t; };
+}
 export const scaleMat = () => std('#fff', .28, { metalness: .45, side: T.DoubleSide, emissive: '#12072e', emissiveIntensity: 1 });
 /* the colors of the first server: turquoise on top, violet below, pink marks between */
 export const armor = (y, a = 0) => { const c = new T.Color().setRGB(.14, .08, 1).lerp(new T.Color().setRGB(0, .85, .7), smooth(.5 + y * .55)); return c.lerp(new T.Color().setRGB(1, .22, .8), clamp(Math.sin(y * 10 + Math.sin(a * 3) * 1.3) * 1.6 - .7) * .85); };
@@ -50,14 +76,14 @@ export const THINGS = {
     const st = new T.QuadraticBezierCurve3(V(-1.85, .1, 0), V(0, -.35, 0), V(1.85, .1, 0)); add(g, new T.TubeGeometry(st, 30, .014, 5), std('#e9d3b5')); const ph = [[.08, .225, .65, .475], [.68, .225, .93, .343], [.68, .355, .93, .475]].map((c, i) => { const p = st.getPoint([.17, .5, .83][i]), q = group(g, p.x, p.y, .03); add(q, slab(1.06, 1.24, .03, .04, .01), std(['#fdf3e2', '#1f8f84', '#ffb0c4'][i], .6), 0, -.68, 0); add(q, new T.PlaneGeometry(.92, .92), bas('#d8d0c8', { map: crop('img/sleeve-0.webp', ...c) }), 0, -.6, .02, false); add(q, box(.08, .2, .08), std('#c98548'), 0, -.04, .02); return q; });
     return (t, dt, on) => ph.forEach((q, i) => { q.rotation.z = Math.sin(t * 1.1 + i * 1.6) * (on ? .11 : .035); }); }],
   underpass: [7.35, .62, -1.35, 5, .85, (g) => {
-    g.rotation.y = -.5; add(g, cyl(1.18, 1.3, .16, 48), std('#161226', .35, { metalness: .5 }), 0, .08, 0); const rings = [1.08, .86].map((r, i) => add(g, new T.TorusGeometry(r, .024, 8, 64).rotateX(PI / 2), lit(i ? '#a05cff' : '#2ff0d0', 2.2), 0, .18, 0, false));
+    g.rotation.y = -.5; const petals = flower(g, 1.42);
     const CY = 1.38, core = add(g, new T.SphereGeometry(.8, 32, 24), std('#1a0f38', .5, { emissive: '#2a1670', emissiveIntensity: .8 }), 0, CY, 0); core.scale.y = 1.14;
     const N = 210, LOOSE = 12, o = new T.InstancedMesh(scaleGeo(), scaleMat(), N + LOOSE), cells = Array.from({ length: N }, (_, i) => { const y = 1 - 2 * (i + .5) / N, q = Math.sqrt(1 - y * y), a = i * 2.3999632, n = V(q * Math.cos(a), y, q * Math.sin(a)), taper = 1 - .1 * y, up = V(0, 1, 0).addScaledVector(n, -y).normalize(), side = V(0, 0, 0).crossVectors(up, n), at = V(n.x * .84 * taper, CY + y * .98, n.z * .84 * taper); o.setColorAt(i, armor(y, a)); return { y, m: new T.Matrix4().makeBasis(side, up, n).setPosition(at.addScaledVector(up, .13)) }; });
     const tilt = new T.Matrix4(), m = new T.Matrix4(), size = new T.Matrix4().makeScale(.3, .34, .3), d = new T.Object3D(); o.frustumCulled = false; g.add(o); o.castShadow = o.receiveShadow = true;
     const pose = (t, on) => { cells.forEach((c, i) => { const w = Math.max(0, Math.sin(t * 1.5 - c.y * 2.6)) ** 6; o.setMatrixAt(i, m.copy(c.m).multiply(tilt.makeRotationX(-(.24 + w * (on ? 1 : .6)))).multiply(size)); }); for (let i = 0; i < LOOSE; i++) { const a = i / LOOSE * 2 * PI + t * .28; d.position.set(Math.cos(a) * 1.2, CY + Math.sin(i * 2.7 + t * .7) * .75, Math.sin(a) * 1.2); d.rotation.set(t * .6 + i, t * .4 + i * 2, i); d.scale.setScalar(.17); d.updateMatrix(); o.setMatrixAt(N + i, d.matrix); } o.instanceMatrix.needsUpdate = true; };
     for (let i = 0; i < LOOSE; i++) o.setColorAt(N + i, armor(Math.sin(i * 2.7), i)); pose(0, false);
     const h = halo('#37e8e0', 4.4, .26); h.position.y = CY; g.add(h); const l = new T.PointLight('#54e6ff', 3, 6, 1.8); l.position.set(0, .9, 1.5); g.add(l);
-    return (t, dt, on) => { pose(t, on); rings.forEach((r, i) => r.material.color.set(i ? '#a05cff' : '#2ff0d0').multiplyScalar(1.1 + .35 * Math.sin(t * 2 - i * 2))); }; }],
+    return (t, dt, on) => { pose(t, on); petals(t); }; }],
   ledger: [-3.3, 0, 1.6, 4.6, .7, (g) => {
     g.rotation.y = .24; add(g, slab(3.9, .2, 1, .09), std('#2a1a14', .5), 0, .1, 0);
     /* the bed of sand, where the day collects in layers */
