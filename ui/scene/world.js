@@ -5,7 +5,7 @@
 import { T, V, C, stage, Spring, halo, clamp, mix, smooth, add, slab, box, std, bas, rng, still } from './lib.js';
 import { freshMat, lampLevel } from './vox.js';
 import { THINGS, makeRoom } from './desk.js';
-import { LANDS, plainLand } from './lands.js';
+import { LANDS, LAMPS, plainLand } from './lands.js';
 const PI = Math.PI, TAU = PI * 2, RAD = 37, UP = 9;
 const SET = { vortexmc: [1, 0, 0, .5], cueform: [1.05, .02, -.1, -.1], boxcar: [1, .02, 0, .35], grabbit: [1.15, 0, -.5, .2], sleeve: [1.02, 2.35, 0, .3], underpass: [1.35, -.16, 0, .75], ledger: [1.15, .02, 0, .1], backseat: [1.35, -.12, .1, .3], vidsize: [1.02, -.02, -.1, .3], spool: [.98, .02, .1, .42], lastgig: [1, 0, -.45, .5], yardshift: [.62, .03, 0, .4] };
 const FOG = { vortexmc: '#2a2458', cueform: '#2a2060', boxcar: '#173b58', grabbit: '#2f1c5c', sleeve: '#48203c', underpass: '#123f3c', ledger: '#4a1f22', backseat: '#1b3560', vidsize: '#0f3f4a', spool: '#432a22', lastgig: '#45212e', yardshift: '#33235c' };
@@ -55,7 +55,7 @@ export function createWorld(host, apps, hooks, { small = false } = {}) {
   const sun = new T.DirectionalLight('#efe6ff', 0), warm = new T.DirectionalLight('#ff9a62', 0); sun.castShadow = true; sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 40 }); S.add(sun, sun.target, warm, warm.target); const L0 = [key, moon, lp, fill].map((l) => [l, l.intensity]);
   const emb = Array.from({ length: 26 }, (_, i) => { const h = halo('#ffcf8a', .22, .8); h.i = i; S.add(h); return h; });
   /* ---- the things and their islands ---- */
-  const items = apps.map(({ id, color }, i) => { const [x, y, z, , h, f] = Object.hasOwn(THINGS, id) ? THINGS[id] : plainThing(color), g = new T.Group(), inner = new T.Group(), land = new T.Group(); S.add(g); g.add(inner, land); const tick = f(inner); land.visible = false; const o = { id, c: color, i, g, inner, land, tick: tick || (() => {}), h, base: V(x, y, z), lift: new Spring(0, 150, .4), set: Object.hasOwn(SET, id) ? SET[id] : [1, 0, 0, .3], a: ang(i) }; g.traverse((q) => { if (q.isSprite) q.raycast = () => {}; }); if (id === 'vortexmc') { o.vox = inner.children.find((c) => c.isGroup); o.jar = inner.children.filter((c) => c.isMesh); o.jar.forEach((m) => { m.p0 = m.position.clone(); }); } return o; });
+  const items = apps.map(({ id, color }, i) => { const [x, y, z, , h, f] = Object.hasOwn(THINGS, id) ? THINGS[id] : plainThing(color), g = new T.Group(), inner = new T.Group(), land = new T.Group(); S.add(g); g.add(inner, land); const tick = f(inner); land.visible = false; const o = { id, c: color, i, g, inner, land, tick: tick || (() => {}), h, base: V(x, y, z), lift: new Spring(0, 150, .4), set: Object.hasOwn(SET, id) ? SET[id] : [1, 0, 0, .3], a: ang(i) }; g.traverse((q) => { if (q.isSprite) q.raycast = () => {}; }); if (id === 'vortexmc') { o.vox = inner.children.find((c) => c.isGroup); o.jar = inner.children.filter((c) => c.isMesh); o.jar.forEach((m) => { m.p0 = m.position.clone(); }); } if (Object.hasOwn(LAMPS, id)) { const [c, p, reach, fall, spot] = LAMPS[id], l = new T.PointLight(c, 0, reach, fall); g.add(l); o.glow = { l, p, at: V(...spot) }; } return o; });
   items.forEach((o) => { o.u = { cP: { value: new T.Vector4(0, 1, 0, -1e4) }, cE: { value: new T.Vector4(0, 0, 0, 2) }, cA: { value: 1 } }; o.fill = 1; o.sleep = sleeper(o.u); o.sleep(o.inner); o.voxY = o.vox?.position.y; o.lamps = []; o.g.traverse((q) => { if (q.isPointLight) o.lamps.push([q, q.intensity]); }); o.sprites = []; o.inner.traverse((q) => q.isSprite && o.sprites.push(q)); o.par = parcel(o.c); o.par.g.visible = false; o.g.add(o.par.g); o.land1 = 0; o.pop = 9; });
   const grow = (o) => { if (o.made) return; o.made = (Object.hasOwn(LANDS, o.id) ? LANDS[o.id] : plainLand(o.c))(o.land) || (() => {}); o.sleep(o.land); o.land.traverse((q) => { if (q.isSprite) { q.raycast = () => {}; o.sprites.push(q); } }); };
   const at = (id) => items.find((o) => o.id === id);
@@ -94,7 +94,7 @@ export function createWorld(host, apps, hooks, { small = false } = {}) {
       o.g.position.lerpVectors(o.base, rg, k); o.g.position.y += Math.sin(k * PI) * 5 + (k > .5 ? lf * .6 : Math.max(0, lf)); o.g.rotation.y = k * mix(a, Math.sin(a) * .35, ov); o.g.scale.setScalar(sc); if (live && (k < .02 || n < 3 || ov > .05)) { o.tick(t, dt, f || (o.i === cur && sky)); if (o.vox) o.voxY = o.vox.position.y; if (k > 0) o.made?.(t, dt); }
       o.sprites.forEach((q) => { q.visible = live; }); o.lamps.forEach((l) => { if (!live) l[0].intensity = 0; else if (l[0].intensity === 0) l[0].intensity = l[1]; });
       o.level = live ? 1e4 : o.fill < .001 ? -1e4 : o.g.position.y + mix(-4.6, 5.4, o.fill) * sc; tint.set(o.c).multiplyScalar(live || o.fill < .001 ? 0 : 1.1); o.u.cE.value.set(tint.r, tint.g, tint.b, 5 / sc); o.u.cA.value = smooth((o.fill - .45) / .3);
-      const b = smooth((k - .3) / .6), bb = b * (1 + .12 * Math.sin(b * PI)); o.land.visible = b > .001; o.land.scale.set(bb, bb * bb, bb); o.inner.position.set(0, y * b, z * b); o.inner.scale.setScalar(mix(1, s, b)); o.inner.rotation.y = 0;
+      const b = smooth((k - .3) / .6), bb = b * (1 + .12 * Math.sin(b * PI)); o.land.visible = b > .001; o.land.scale.set(bb, bb * bb, bb); if (o.glow) { const { l, p, at } = o.glow; l.intensity = p * b; l.position.set(at.x * bb, at.y * bb * bb, at.z * bb); } o.inner.position.set(0, y * b, z * b); o.inner.scale.setScalar(mix(1, s, b)); o.inner.rotation.y = 0;
       if (o.id === 'yardshift' && b > 0) { const q = -(live ? t : 2) * .32; o.inner.position.set(Math.cos(q) * 2.05 * b, .03, Math.sin(q) * 1.85 * b); o.inner.rotation.y = (-q + PI / 2) * (b < .99 ? b : 1); }
       if (o.vox) { o.vox.scale.setScalar(mix(.083, .172, b)); o.vox.position.y = o.voxY - b * 2.6; o.jar.forEach((m) => { m.visible = b < .97; m.position.set(m.p0.x * (1 + b * 1.2), m.p0.y - b * b * 9, m.p0.z * (1 + b)); }); }
       /* the parcel */
@@ -115,7 +115,13 @@ export function createWorld(host, apps, hooks, { small = false } = {}) {
     const vis = smooth((ov - .75) / .25) * smooth((e - .8) / .2); hooks.labels(vis); if (vis > .01) items.forEach((o) => { vt.copy(o.g.position); vt.y -= (ph ? 5.8 : 7.6); vt.project(cam); hooks.place(o.id, (vt.x * .5 + .5) * st.w, (.5 - vt.y * .5) * st.h); });
     if (vis > .01) { vt.set(0, UP - 3, CZ + (ph ? 5 : 0)).project(cam); hooks.mid((vt.x * .5 + .5) * st.w, (.5 - vt.y * .5) * st.h); } hooks.veil(clamp(dive.x * 1.1 - .15));
   };
-  items.forEach(grow); st.onTick(step); st.start();
+  items.forEach(grow); st.onTick(step);
+  /* Get what is out of sight ready while nothing is moving, a little each frame once the first picture is up: have the
+     graphics card compile every material, then draw each part once so it is all uploaded before the first flight. */
+  let frames = 0, busy = false;
+  const jobs = [() => { busy = true; const done = () => { busy = false; }; st.compile().then(done, done); }, ...[room, disc, ...items.map((o) => o.g)].map((q) => () => st.prime(q))];
+  st.onTick(() => { if (++frames > 1 && !busy && jobs.length) { jobs.shift()(); if (!jobs.length) st.settle(); } });
+  st.start();
   return {
     view,
     /* what each island shows: { awake, busy, parcel, p } by app id */

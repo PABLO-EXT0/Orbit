@@ -57,6 +57,16 @@ export function stage(canvas, { glow = .8, from = 1, expo = 1, vig = .35, shadow
   addEventListener('resize', size);
   const me = { R, S, cam, out: out.uniforms, bright: bright.uniforms, size, render, step, onTick: (f) => tickers.push(f), onSize: (f) => sizers.push(f), start() { size(); requestAnimationFrame(loop); }, get w() { return w; }, get h() { return h; },
     stop() { dead = true; removeEventListener('resize', size); S.traverse((q) => { q.geometry?.dispose?.(); }); R.dispose(); R.forceContextLoss(); } };
+  /* Ahead of time: compile() builds every material, hidden ones too. prime() draws one part into a single pixel, shown or not,
+     so its shapes and textures are on the graphics card. The next real frame paints over it. */
+  me.compile = () => { R.setRenderTarget(main); return R.compileAsync(S, cam); };
+  me.prime = (part) => {
+    const was = []; part.traverse((q) => { was.push([q, q.visible, q.frustumCulled]); q.visible = true; q.frustumCulled = false; });
+    main.scissor.set(0, 0, 1, 1); main.scissorTest = true; R.setRenderTarget(main); R.render(S, cam); main.scissorTest = false;
+    was.forEach(([q, v, c]) => { q.visible = v; q.frustumCulled = c; });
+  };
+  /* start judging the frame rate afresh, so getting ready doesn't count against it */
+  me.settle = () => { n = 0; slow = 0; };
   window.stageNow = me; return me;
 }
 
