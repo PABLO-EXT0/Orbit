@@ -81,7 +81,7 @@ mod system {
         };
         tokio::select! {
             bytes = fetching => bytes.map_err(|e| {
-                format!("The new Orbit could not be downloaded ({e}). Nothing was changed. Try again.")
+                format!("The new Skydock could not be downloaded ({e}). Nothing was changed. Try again.")
             }),
             () = stalled => Err(
                 "The download stopped moving. Nothing was changed. Check the internet and try again."
@@ -93,7 +93,7 @@ mod system {
     pub(super) async fn run(hub: &Arc<Hub>) -> Result<(), String> {
         let update = newer(hub)
             .await?
-            .ok_or("There is no newer Orbit to install.")?;
+            .ok_or("There is no newer Skydock to install.")?;
         let bytes = download(hub, &update).await?;
         let _turn = hub.system.lock().await;
         if !hub.commit(SELF) {
@@ -104,7 +104,7 @@ mod system {
             .await
             .map_err(|_| "The install stopped unexpectedly. Try again.".to_string())?
             .map_err(|e| {
-                format!("Orbit could not update itself ({e}). The version you have still works.")
+                format!("Skydock could not update itself ({e}). The version you have still works.")
             })?;
         hub.progress(SELF, Step::Reopen, 0, 0);
         // Long enough to be read before the window closes.
@@ -145,14 +145,14 @@ mod system {
         };
         Ok(CatalogApp {
             id: "orbit".into(),
-            name: "Orbit".into(),
+            name: "Skydock".into(),
             color: "#000000".into(),
             what: String::new(),
             repo: REPO.into(),
             tag: r"^orbit-v(\d+\.\d+\.\d+)$".into(),
             feed: Feed::Tauri {
                 url: feeds::feed_branch_url(REPO),
-                minisign: own_key(&handle).ok_or("Orbit has no key to check updates with.")?,
+                minisign: own_key(&handle).ok_or("Skydock has no key to check updates with.")?,
             },
             platforms: [(Platform::Android, spec)].into(),
         })
@@ -176,9 +176,9 @@ mod system {
     pub(super) async fn run(hub: &Arc<Hub>) -> Result<(), String> {
         let (app, release) = newer(hub)
             .await?
-            .ok_or("There is no newer Orbit to install.")?;
+            .ok_or("There is no newer Skydock to install.")?;
         let Feed::Tauri { minisign, .. } = &app.feed else {
-            return Err("Orbit's own feed is wrong.".into());
+            return Err("Skydock's own feed is wrong.".into());
         };
         let file = match hub.cached(&app, &release, Some(minisign)).await {
             Some(file) => file,

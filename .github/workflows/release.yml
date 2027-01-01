@@ -502,7 +502,7 @@ jobs:
           set -euo pipefail
           CHANNEL_TAG=orbit-channel
 
-          NOTES_TEXT=$(cat release-meta/release-notes.txt 2>/dev/null || echo "Orbit ${RELEASE_TAG}")
+          NOTES_TEXT=$(cat release-meta/release-notes.txt 2>/dev/null || echo "Skydock ${RELEASE_TAG}")
 
           APPIMAGE_PATH=$(find final-release -maxdepth 1 -name '*.AppImage' | head -n1)
           APPIMAGE_SIG_PATH="${APPIMAGE_PATH}.sig"
@@ -575,7 +575,7 @@ jobs:
           gh release create "$RELEASE_TAG" final-release/* \
             --repo "$REPO" \
             --target "$GITHUB_SHA" \
-            --title "Orbit ${RELEASE_VERSION}" \
+            --title "Skydock ${RELEASE_VERSION}" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --latest
 

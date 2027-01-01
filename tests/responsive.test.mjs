@@ -97,7 +97,7 @@ async function result(profile){
 }
 
 const chrome=process.env.CHROME_BIN || ['/usr/bin/google-chrome','/usr/bin/chromium'].find(existsSync);
-test('resize Orbit in Chromium and check every island and tab',{skip:!chrome&&'Set CHROME_BIN to run the layout test'},async()=>{
+test('resize Skydock in Chromium and check every island and tab',{skip:!chrome&&'Set CHROME_BIN to run the layout test'},async()=>{
   const profile=await mkdtemp(join(tmpdir(),'orbit-layout-'));
   const server=createServer((req,res)=>{
     if(req.url==='/'){

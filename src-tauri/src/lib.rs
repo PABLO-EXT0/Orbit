@@ -29,6 +29,12 @@ pub fn run() {
             hub.take_place();
             schedule::start(hub);
             #[cfg(target_os = "linux")]
+            if let (Some(appimage), Ok(data)) =
+                (std::env::var_os("APPIMAGE"), app.path().data_dir())
+            {
+                platform::own_entry::correct(&data, appimage.as_ref());
+            }
+            #[cfg(target_os = "linux")]
             if let Some(window) = app.get_webview_window("main") {
                 window.with_webview(|webview| {
                     use webkit2gtk::WebViewExt;
@@ -36,7 +42,7 @@ pub fn run() {
                     webview
                         .inner()
                         .connect_web_process_terminated(|view, reason| {
-                            eprintln!("Orbit's page stopped ({reason:?}).");
+                            eprintln!("Skydock's page stopped ({reason:?}).");
                             if let Some(url) = view.uri().filter(|url| !url.contains("?flat")) {
                                 view.load_uri(&format!("{url}?flat"));
                             }
@@ -80,5 +86,5 @@ pub fn run() {
             commands::update_self,
         ])
         .run(tauri::generate_context!())
-        .expect("Orbit failed to start");
+        .expect("Skydock failed to start");
 }

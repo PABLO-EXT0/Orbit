@@ -91,7 +91,7 @@ class Screen {
   async load(overtaken = () => false) {
     try { const snap = await this.backend.call('snapshot'); if (!overtaken()) this.update(snap); }
     catch {
-      this.mid.replaceChildren(h('h1', null, 'Orbit could not start'), h('p', null, 'The app list could not be read.'), h('button', { class: 'act all big', 'data-do': 'retry' }, 'Try again'));
+      this.mid.replaceChildren(h('h1', null, 'Skydock could not start'), h('p', null, 'The app list could not be read.'), h('button', { class: 'act all big', 'data-do': 'retry' }, 'Try again'));
       this.el.classList.add('ring', 'broken');
     }
   }
@@ -144,7 +144,7 @@ class Screen {
     try {
       const old = localStorage.getItem('orbit.version');
       localStorage.setItem('orbit.version', version);
-      if (old && old !== version) this.say(`Orbit is updated to ${version}.`);
+      if (old && old !== version) this.say(`Skydock is updated to ${version}.`);
     } catch { /* nothing is kept here, so nothing is said */ }
   }
   setLayout(layout) {
@@ -227,7 +227,7 @@ class Screen {
     if (!shut.length && !big) return run(false);
     const names = listText(shut.map(a => a.name)), one = shut.length === 1, it = one ? 'it' : 'them';
     const text = [
-      shut.length && `${names} ${one ? 'is' : 'are'} open. Orbit downloads first, then closes ${it}, updates and opens ${it} again where ${it} ${one ? 'was' : 'were'}. An app left only in the tray may stay closed. Save or finish what ${one ? 'it is' : 'they are'} doing.`,
+      shut.length && `${names} ${one ? 'is' : 'are'} open. Skydock downloads first, then closes ${it}, updates and opens ${it} again where ${it} ${one ? 'was' : 'were'}. An app left only in the tray may stay closed. Save or finish what ${one ? 'it is' : 'they are'} doing.`,
       ...shut.map(a => a.close_note),
       big && `The download is ${totalText(fetched)}. This counts against your internet quota.`,
     ].filter(Boolean).join(' ');
@@ -247,18 +247,18 @@ class Screen {
       this.hideSelf(); // still here: it was stopped, or Android was told no
     } catch (e) {
       if (!this.self) return;
-      this.self.error = typeof e === 'string' ? e : 'Orbit could not update itself. The version you have still works.';
+      this.self.error = typeof e === 'string' ? e : 'Skydock could not update itself. The version you have still works.';
       this.showSelf();
     }
   }
   showSelf() {
     const { to, error } = this.self, phone = this.snap.device === 'phone';
-    const title = error ? 'Orbit was not updated' : `Updating Orbit${to ? ' to ' + to : ''}`;
+    const title = error ? 'Skydock was not updated' : `Updating Skydock${to ? ' to ' + to : ''}`;
     this.launch.replaceChildren(h('div', { class: 'card', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-      !error && h('div', { class: 'orbiting', 'data-p': 'orbit', 'aria-hidden': 'true' }, h('i', { class: 'ring' }), h('i', { class: 'world' }), h('i', { class: 'path' })),
+      !error && h('img', { class: 'lifting', src: 'img/skydock.png', alt: '' }),
       h('h3', null, title),
       error ? h('p', { class: 'fail', role: 'alert' }, error) : [tracker(this, 'orbit', true),
-        h('small', null, phone ? 'Android closes Orbit to update it. Open it again when that is done.' : 'Leave Orbit open. It restarts by itself.')],
+        h('small', null, phone ? 'Android closes Skydock to update it. Open it again when that is done.' : 'Leave Skydock open. It restarts by itself.')],
       h('div', { class: 'card-act' }, error
         ? [h('button', { class: 'act soft', 'data-do': 'self-close' }, 'Close'), h('button', { class: 'act', 'data-do': 'self-retry' }, 'Try again')]
         : h('button', { class: 'act soft', 'data-do': 'cancel', 'data-id': 'orbit', 'data-stop': 'orbit', disabled: !stoppable(this, 'orbit') }, 'Stop'))));
@@ -316,7 +316,7 @@ class Screen {
     else if (k === 'cancel') this.send(asks(this, id) ? 'stop_asking' : 'cancel', { id }).then(ok => ok && this.say('Stopped. Nothing was changed.'));
     else if (k === 'again') this.send('ask_again', { id });
     else if (k === 'check') this.check();
-    else if (k === 'self') this.ask('Update Orbit?', this.snap.device === 'phone' ? 'Orbit downloads the new version and Android asks you to confirm. Android then closes Orbit: open it again.' : 'Orbit downloads the new version, installs it and restarts by itself.', 'Not now', 'Update', () => this.selfUpdate());
+    else if (k === 'self') this.ask('Update Skydock?', this.snap.device === 'phone' ? 'Skydock downloads the new version and Android asks you to confirm. Android then closes Skydock: open it again.' : 'Skydock downloads the new version, installs it and restarts by itself.', 'Not now', 'Update', () => this.selfUpdate());
     else if (k === 'self-retry') this.selfUpdate();
     else if (k === 'self-close') this.hideSelf();
     else if (k === 'rollback') this.ask(`Go back to the previous ${app.name}?`, 'The version you have now is replaced.', 'Stay', 'Go back', () => this.send('rollback', { id }));

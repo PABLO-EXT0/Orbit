@@ -73,7 +73,7 @@ const allButton = (s, cls = '') => {
   const n = wants(s.snap).length;
   return n && s.snap.online ? h('button', { class: 'act all ' + cls, 'data-do': 'all' }, n > 1 ? 'Update all' : 'Update') : null;
 };
-const selfButton = (s, cls = '') => s.snap.orbit_update && s.snap.online ? h('button', { class: 'act all ' + cls, 'data-do': 'self' }, 'Update Orbit') : null;
+const selfButton = (s, cls = '') => s.snap.orbit_update && s.snap.online ? h('button', { class: 'act all ' + cls, 'data-do': 'self' }, 'Update Skydock') : null;
 
 /* ---------- the parts that stay ---------- */
 function build(s) {
@@ -82,14 +82,14 @@ function build(s) {
   s.el.append(
     s.stage = h('div', { class: 'stage' }),
     s.labels = h('div', { class: 'labels' }),
-    s.mid = h('div', { class: 'mid', role: 'status' }, h('h1', null, 'Orbit')),
+    s.mid = h('div', { class: 'mid', role: 'status' }, h('h1', null, 'Skydock')),
     s.sayBox = h('div', { class: 'say' }),
     s.arrows = h('div', { class: 'ar' }, arrow(-1, 'Previous app', G.prev), arrow(1, 'Next app', G.next)),
     s.names = h('nav', { class: 'names', 'aria-label': 'All apps' }),
     s.panel = h('aside', { class: 'panel', tabindex: -1 }),
     s.header = h('header', { class: 'top' },
-      h('button', { class: 'brand', 'data-do': 'tab', 'data-tab': 'islands' }, 'Orbit'),
-      s.tabs = h('nav', { class: 'tabs', 'aria-label': 'Orbit' }, ['islands', 'updates', 'settings'].map(t =>
+      h('button', { class: 'brand', 'data-do': 'tab', 'data-tab': 'islands' }, 'Skydock'),
+      s.tabs = h('nav', { class: 'tabs', 'aria-label': 'Skydock' }, ['islands', 'updates', 'settings'].map(t =>
         h('button', { 'data-do': 'tab', 'data-tab': t }, stroke(G[t], 2), h('span', null, t[0].toUpperCase() + t.slice(1)), h('i', { class: 'badge' })))),
       s.chk = h('button', { class: 'round chk', 'data-do': 'check', 'aria-label': 'Check for new versions' }, stroke(G.refresh))),
     s.veil = h('div', { class: 'veil' }),
@@ -122,12 +122,12 @@ const notes = (items, cls = 'news') => h('ul', { class: cls }, items.map(t => h(
 function updatesPanel(s) {
   const { apps, log, online, orbit_update } = s.snap, checking = s.isChecking(), ups = wants(s.snap);
   const rows = [...ups, ...apps.filter(a => a.status === 'busy' || a.status === 'fail')];
-  const title = checking ? 'Checking' : !online ? 'No internet' : ups.length ? `${ups.length} update${ups.length > 1 ? 's' : ''}` : orbit_update ? 'Orbit update' : 'All up to date';
+  const title = checking ? 'Checking' : !online ? 'No internet' : ups.length ? `${ups.length} update${ups.length > 1 ? 's' : ''}` : orbit_update ? 'Skydock update' : 'All up to date';
   const text = checking ? 'Looking for new versions.' : !online ? 'Your apps still open. Updates wait until you are back.' : ups.length ? toFetch(ups) : checkedText(s.snap.checked_at);
   return [
     h('h2', null, title), h('p', { class: 'mut' }, text),
-    orbit_update && h('article', null, h('div', null, h('h3', null, `Orbit ${orbit_update}`), selfButton(s)),
-      h('p', null, s.snap.device === 'phone' ? 'Android closes Orbit to update it.' : 'Orbit restarts after updating.')),
+    orbit_update && h('article', null, h('div', null, h('h3', null, `Skydock ${orbit_update}`), selfButton(s)),
+      h('p', null, s.snap.device === 'phone' ? 'Android closes Skydock to update it.' : 'Skydock restarts after updating.')),
     rows.map(a => h('article', { style: color(a) },
       h('div', null, h('h3', null, h('button', { 'data-do': 'go', 'data-id': a.id }, a.name)), act(s, a), again(s, a)),
       h('small', null, `${a.installed ? a.installed + ' to ' : ''}${a.newest ?? 'newest'}, ${a.downloaded ? 'downloaded' : mb(a.size)}`),
@@ -153,7 +153,7 @@ function settingsPanel(s) {
       device === 'pc' ? row('keep', 'Keep the previous version', 'So you can go back in one click.') : row('wifi', 'Wi-Fi only', 'Mobile data is never used.'),
       row('notify', 'Tell me about updates', 'One notification for all of them.'),
       row('calm', 'Calm motion', 'The islands stop circling.', s.calm)),
-    h('p', { class: 'mut' }, `Orbit ${orbit_version}${orbit_update ? `, ${orbit_update} is out` : ''}. ${online ? '' : 'No internet. '}${checkedText(checked_at)}`),
+    h('p', { class: 'mut' }, `Skydock ${orbit_version}${orbit_update ? `, ${orbit_update} is out` : ''}. ${online ? '' : 'No internet. '}${checkedText(checked_at)}`),
     h('div', { class: 'row' }, selfButton(s), h('button', { class: 'act soft', 'data-do': 'check', 'aria-disabled': String(s.isChecking()) }, s.isChecking() ? 'Checking' : 'Check now')),
   ];
 }

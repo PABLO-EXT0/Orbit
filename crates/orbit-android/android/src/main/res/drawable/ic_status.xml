@@ -1,15 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Orbit's mark in one color, for the status bar: Android draws only the shape.
-     The planet, its ring and its moon, as in src-tauri/icons/source.svg. -->
+<!-- Skydock's mark in one color, for the status bar: Android draws only the shape.
+     The parcel over its dock, as in skydock-notification.svg. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp"
-    android:viewportWidth="832" android:viewportHeight="832">
-    <group android:translateX="-96" android:translateY="-96">
-        <group android:rotation="-22" android:pivotX="512" android:pivotY="512">
-            <path android:pathData="M300,512 a212,212 0,1 1,424 0 a212,212 0,1 1,-424 0z" android:fillColor="#FFFFFFFF" />
-            <path android:pathData="M112,512 a400,148 0,0 0,800 0 a400,148 0,0 0,-800 0"
-                android:strokeColor="#FFFFFFFF" android:strokeWidth="52" />
-        </group>
-        <path android:pathData="M700,262 a70,70 0,1 1,140 0 a70,70 0,1 1,-140 0z" android:fillColor="#FFFFFFFF" />
-    </group>
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M8,2h8v7.5H8z" android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M2,15a10,3.6 0,0 1,20 0a10,3.6 0,0 1,-20 0zM5.5,15a6.5,1.7 0,0 0,13 0a6.5,1.7 0,0 0,-13 0z"
+        android:fillType="evenOdd" android:fillColor="#FFFFFFFF" />
+    <path android:pathData="M5,19.3q7,1.9 14,0L13.5,23h-3z" android:fillColor="#FFFFFFFF" />
 </vector>

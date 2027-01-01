@@ -118,7 +118,7 @@ class OrbitPlugin(private val activity: Activity) : Plugin(activity) {
                         )
                     )
                 }
-                invoke.reject("Allow Orbit to install apps in the phone's settings, then try again.")
+                invoke.reject("Allow Skydock to install apps in the phone's settings, then try again.")
             }
             return
         }

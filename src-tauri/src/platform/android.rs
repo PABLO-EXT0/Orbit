@@ -52,10 +52,10 @@ pub fn notify(handle: &AppHandle, title: &str, body: &str) -> Result<(), String>
 
 /// The certificate Orbit itself is signed with: its update must carry the same.
 pub fn own_certificate(handle: &AppHandle, package: &str) -> Result<String, String> {
-    let found = plugin(handle).info(package, "Orbit")?;
+    let found = plugin(handle).info(package, "Skydock")?;
     Some(found.cert_sha256)
         .filter(|cert| !cert.is_empty())
-        .ok_or_else(|| "Orbit cannot read its own signature.".into())
+        .ok_or_else(|| "Skydock cannot read its own signature.".into())
 }
 
 /// `file` is the downloaded and verified APK of `version`.
