@@ -9,6 +9,16 @@ import { LANDS, LAMPS, plainLand } from './lands.js';
 const PI = Math.PI, TAU = PI * 2, RAD = 37, UP = 9;
 const SET = { vortexmc: [1, 0, 0, .5], cueform: [1.05, .02, -.1, -.1], boxcar: [1, .02, 0, .35], grabbit: [1.15, 0, -.5, .2], sleeve: [1.02, 2.35, 0, .3], underpass: [1.35, -.16, 0, .75], ledger: [1.15, .02, 0, .1], backseat: [1.35, -.12, .1, .3], vidsize: [1.02, -.02, -.1, .3], spool: [.98, .02, .1, .42], lastgig: [1, 0, -.45, .5], yardshift: [.62, .03, 0, .4] };
 const FOG = { vortexmc: '#2a2458', cueform: '#2a2060', boxcar: '#173b58', grabbit: '#2f1c5c', sleeve: '#48203c', underpass: '#123f3c', ledger: '#4a1f22', backseat: '#1b3560', vidsize: '#0f3f4a', spool: '#432a22', lastgig: '#45212e', yardshift: '#33235c' };
+/* Soft noise that repeats every 16 steps, five sizes of it added up: the shape of the clouds. */
+function clouds() {
+  const N = 512, P = 16, r = rng(9), d = new Uint8Array(N * N * 4), sum = new Float32Array(N * N);
+  for (let o = 0, amp = .5; o < 5; o++, amp *= .5) {
+    const n = P << o, g = Float32Array.from({ length: n * n }, r), s = n / N;
+    for (let y = 0; y < N; y++) { const fy = y * s, j = Math.floor(fy), v = smooth(fy - j), a = j * n, b = (j + 1) % n * n; for (let x = 0; x < N; x++) { const fx = x * s, i = Math.floor(fx), u = smooth(fx - i), k = (i + 1) % n; sum[y * N + x] += amp * mix(mix(g[a + i], g[a + k], u), mix(g[b + i], g[b + k], u), v); } }
+  }
+  sum.forEach((v, i) => { d[i * 4] = v * 255; d[i * 4 + 3] = 255; });
+  const t = new T.DataTexture(d, N, N); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
 /* An app from a newer list, which has no island of its own yet: a lamp of its colour on bare rock. */
 const plainThing = (color) => [0, 0, 0, 5, .9, (g) => {
   const gem = add(g, new T.IcosahedronGeometry(.9, 0), std(color, .25, { emissive: color, emissiveIntensity: .3 }), 0, 1.4, 0), h = halo(color, 3.4, .3); h.position.y = 1.4; g.add(h);
@@ -36,7 +46,7 @@ function parcel(color) {
 export function createWorld(host, apps, hooks, { small = false } = {}) {
   const N = apps.length, ang = (i) => i / N * TAU;
   freshMat(); lampLevel.value = .62; const cv = document.createElement('canvas'); cv.className = 'sc'; host.append(cv);
-  let st; try { st = stage(cv, { glow: .5, from: 1.25, expo: 1, vig: .46, sharp: small ? 1.5 : 2, samples: small ? 2 : 4 }); } catch (e) { cv.remove(); throw e; }
+  let st; try { st = stage(cv, { glow: .5, from: 1.25, expo: 1, vig: .46, sharp: small ? 1.5 : 2, samples: 2 }); } catch (e) { cv.remove(); throw e; }
   const { S, R, cam } = st;
   const state = new Map(apps.map((a) => [a.id, { awake: true, busy: false, parcel: false, p: 0 }]));
   /* ---- the room, and how each piece of it leaves ---- */
@@ -49,10 +59,10 @@ export function createWorld(host, apps, hooks, { small = false } = {}) {
     vec2 g=vec2(a*420.,y*120.),i=floor(g);float s=h(i);vec2 w=fract(g)-.5;c+=vec3(1.5,1.5,1.9)*step(.985,s)*smoothstep(.22,.03,length(w))*smoothstep(.06,.4,y)*(.55+.45*sin(t*1.6+s*700.));
     for(int l=0;l<3;l++){float k=float(l),n=120.+k*60.,x=floor(a*n),e=h(vec2(x,k+2.)),top=.045-k*.03+.12*e*e*e;float b=smoothstep(top+.002,top-.002,y);c=mix(c,mix(vec3(.05,.035,.1),f*.5,.45)*(1.35-k*.3),b);vec2 q=vec2(fract(a*n)*7.,y*(330.-k*40.)),j=floor(q),v=fract(q)-.5;float o=step(.74,h(j+x*7.+k*31.))*(.3+.7*h(j+5.));c+=mix(vec3(1.5,.78,.3),vec3(.5,.8,1.4),step(.8,h(j*1.7+x)))*o*b*smoothstep(.4,.2,abs(v.x))*smoothstep(.4,.2,abs(v.y))*step(y,top-.006)*(.5-.1*k)*smoothstep(-.12,.02,y);}
     gl_FragColor=vec4(c,1.);}` })); dome.renderOrder = -5; S.add(dome);
-  const sea = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, f: { value: F }, k: { value: 0 } }, vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}', fragmentShader: `varying vec3 w;uniform float t,k;uniform vec3 f;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}float n(vec2 p){vec2 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(h(i),h(i+vec2(1,0)),q.x),mix(h(i+vec2(0,1)),h(i+1.),q.x),q.y);}float b(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*n(p);p=p*2.03+vec2(t*.05,7.);a*=.5;}return s;}
-    void main(){vec2 p=w.xz*.075+vec2(t*.014,w.y);float d=b(p+b(p*1.4)*.9),e=b(p+vec2(.1,.08)+b(p*1.4)*.9),r=length(w.xz-cameraPosition.xz);float l=clamp((d-e)*3.+.5,0.,1.6);vec3 c=mix(f*.4,f*1.5+vec3(.14,.09,.15),d*l*1.5);c+=vec3(.7,.32,.16)*pow(b(w.xz*.05+9.),4.)*1.3;c=mix(c,f*1.05+vec3(.2,.08,.09),smoothstep(30.,130.,r)*.8);gl_FragColor=vec4(c,k*smoothstep(.2,.55,d+smoothstep(20.,110.,r))*smoothstep(210.,110.,r));}` }); for (const [y, r] of [[-5.5, 0], [-2.6, 1.3]]) { const m = new T.Mesh(new T.PlaneGeometry(420, 420).rotateX(-PI / 2), sea); m.position.y = y; m.rotation.y = r; m.renderOrder = 1; S.add(m); }
+  const sea = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, f: { value: F }, k: { value: 0 }, nz: { value: clouds() } }, vertexShader: 'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}', fragmentShader: `varying vec3 w;uniform float t,k;uniform vec3 f;uniform sampler2D nz;float b(vec2 p){return texture2D(nz,(p+t*.05)/16.).r;}
+    void main(){vec2 p=w.xz*.075+vec2(t*.014,w.y);float q=b(p*1.4)*.9,d=b(p+q),e=b(p+vec2(.1,.08)+q),r=length(w.xz-cameraPosition.xz);float l=clamp((d-e)*3.+.5,0.,1.6);vec3 c=mix(f*.4,f*1.5+vec3(.14,.09,.15),d*l*1.5);float g=b(w.xz*.05+9.);g*=g;c+=vec3(.7,.32,.16)*g*g*1.3;c=mix(c,f*1.05+vec3(.2,.08,.09),smoothstep(30.,130.,r)*.8);gl_FragColor=vec4(c,k*smoothstep(.2,.55,d+smoothstep(20.,110.,r))*smoothstep(210.,110.,r));}` }); const seas = [[-5.5, 0], [-2.6, 1.3]].map(([y, r]) => { const m = new T.Mesh(new T.PlaneGeometry(420, 420).rotateX(-PI / 2), sea); m.position.y = y; m.rotation.y = r; m.renderOrder = 1; S.add(m); return m; });
   const disc = new T.Group(); { const m = new T.Mesh(new T.CircleGeometry(6.6, 64), new T.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 u;void main(){float r=length(u);float s=.62+.38*smoothstep(-.8,.6,dot(u,vec2(-.6,.6)));float c=0.;c+=smoothstep(.26,.22,length(u-vec2(.25,.2)))+smoothstep(.17,.14,length(u-vec2(-.35,-.3)))+smoothstep(.12,.09,length(u-vec2(-.2,.45)))+smoothstep(.1,.07,length(u-vec2(.4,-.42)));gl_FragColor=vec4(vec3(.66,.55,.43)*(s-.12*c),smoothstep(1.,.98,r));}' })); const h = halo('#ffc58a', 50, .2); h.position.z = -.5; disc.add(h, m); S.add(disc); }
-  const sun = new T.DirectionalLight('#efe6ff', 0), warm = new T.DirectionalLight('#ff9a62', 0); sun.castShadow = true; sun.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 40 }); S.add(sun, sun.target, warm, warm.target); const L0 = [key, moon, lp, fill].map((l) => [l, l.intensity]);
+  const sun = new T.DirectionalLight('#efe6ff', 0), warm = new T.DirectionalLight('#ff9a62', 0); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0006; sun.shadow.normalBias = .04; Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 40 }); S.add(sun, sun.target, warm, warm.target); const L0 = [key, moon, lp, fill].map((l) => [l, l.intensity]);
   const emb = Array.from({ length: 26 }, (_, i) => { const h = halo('#ffcf8a', .22, .8); h.i = i; S.add(h); return h; });
   /* ---- the things and their islands ---- */
   const items = apps.map(({ id, color }, i) => { const [x, y, z, , h, f] = Object.hasOwn(THINGS, id) ? THINGS[id] : plainThing(color), g = new T.Group(), inner = new T.Group(), land = new T.Group(); S.add(g); g.add(inner, land); const tick = f(inner); land.visible = false; const o = { id, c: color, i, g, inner, land, tick: tick || (() => {}), h, base: V(x, y, z), lift: new Spring(0, 150, .4), set: Object.hasOwn(SET, id) ? SET[id] : [1, 0, 0, .3], a: ang(i) }; g.traverse((q) => { if (q.isSprite) q.raycast = () => {}; }); if (id === 'vortexmc') { o.vox = inner.children.find((c) => c.isGroup); o.jar = inner.children.filter((c) => c.isMesh); o.jar.forEach((m) => { m.p0 = m.position.clone(); }); } if (Object.hasOwn(LAMPS, id)) { const [c, p, reach, fall, spot] = LAMPS[id], l = new T.PointLight(c, 0, reach, fall); g.add(l); o.glow = { l, p, at: V(...spot) }; } return o; });
@@ -79,15 +89,18 @@ export function createWorld(host, apps, hooks, { small = false } = {}) {
   cv.addEventListener('webglcontextlost', () => { if (!dead) hooks.lost(); });
   const turn = (d) => { OFF += d; A.x += d; A.to += d; };
   let dead = false;
+  /* A light that is off still costs every dot on the screen, so it is taken out: the room's lamps among the islands, the
+     islands' sun at the desk. Each mix of lights has its own shaders, all compiled while nothing is moving. */
+  const lights = (desk, sky) => { L0.forEach(([l]) => { l.visible = desk; }); sun.visible = warm.visible = sky; };
   /* ---- every frame ---- */
   const P = V(0, 0, 0), Q = V(0, 0, 0), U = V(0, 0, 0), D = V(0, 0, 0), DT = V(0, 0, 0), rg = V(0, 0, 0), vt = V(0, 0, 0), CZ = -14, hgt = (i) => UP + Math.sin(i / N * TAU * 2) * 1.1, tint = C('#fff');
   const step = (dt) => {
     if (!still) t += dt;
     const e = out.step(dt), ph = phone; [A, yaw, pit, dist, side, look, over, shift, dive].forEach((s) => s.step(dt)); const ov = over.x;
     spin *= Math.exp(-dt * 1.6); if (lifted && down === null) turn(((calm || still || hov ? 0 : .045) + spin) * dt);
-    F.lerp(F2, 1 - Math.exp(-dt * 1.8)); S.fog.color.copy(F).multiplyScalar(1.15); dome.material.uniforms.t.value = sea.uniforms.t.value = t; sea.uniforms.k.value = smooth(e * 2.2); rain.uniforms.t.value = t; rain.uniforms.m.value.set(-px, py);
+    F.lerp(F2, 1 - Math.exp(-dt * 1.8)); S.fog.color.copy(F).multiplyScalar(1.15); dome.material.uniforms.t.value = sea.uniforms.t.value = t; sea.uniforms.k.value = smooth(e * 2.2); seas.forEach((m) => { m.visible = e > .002; }); rain.uniforms.t.value = t; rain.uniforms.m.value.set(-px, py);
     room.visible = e < .985; if (room.visible) bits.forEach((b) => { const k = clamp(e * 1.9 - Math.max(0, b.d)), s = k * k; b.o.visible = k < 1; b.o.position.set(b.p.x * (1 + k * .55), b.p.y + 1.6 * Math.sin(Math.min(1, k * 2.2) * PI) * .3 - s * 30, b.p.z + (b.p.z < -3 ? -14 : 5) * s); b.o.rotation.set(b.r.x + b.s[0] * s * 3.4, b.r.y + b.s[1] * s * 2.4, b.r.z + b.s[2] * s * 3); });
-    L0.forEach(([l, v]) => { l.intensity = v * (1 - smooth(e * 1.6)); }); const so = smooth(e * 1.5 - .25); sun.intensity = 3.1 * so; warm.intensity = 2.4 * so;
+    L0.forEach(([l, v]) => { l.intensity = v * (1 - smooth(e * 1.6)); }); const so = smooth(e * 1.5 - .25); lights(e < .625, so > 0); sun.intensity = 3.1 * so; warm.intensity = 2.4 * so;
     const rx = mix(RAD, ph ? 17 : 42, ov), rz = mix(RAD, ph ? 44 : 38, ov), warp = ov * (ph ? .2 : -.13), wa = (q) => q + warp * Math.sin(q * 2);
     items.forEach((o) => { const ap = state.get(o.id), d = Math.abs(o.i - cur), n = Math.min(d, N - d), k = smooth(clamp(e * 1.5 - n * .045)), [s, y, z] = o.set, a = wa(o.a + OFF), f = o === hov; rg.set(Math.sin(a) * rx, hgt(o.i) + Math.sin(t * .55 + o.i * 1.7) * .22, CZ + Math.cos(a) * rz); o.lift.to = f && k < .5 ? .2 : 0; const lf = o.lift.step(dt);
       const want = ap.awake ? 1 : ap.busy ? ap.p : 0; o.fill += clamp(want - o.fill, -dt * .9, dt * .9); const live = o.fill > .999, sc = mix(1, o.id === 'boxcar' ? 1.1 : 1.32, k) * (1 + ov * (ph ? .3 : .72)) * (1 + (f ? .06 * ov : 0));
@@ -117,9 +130,11 @@ export function createWorld(host, apps, hooks, { small = false } = {}) {
   };
   items.forEach(grow); st.onTick(step);
   /* Get what is out of sight ready while nothing is moving, a little each frame once the first picture is up: have the
-     graphics card compile every material, then draw each part once so it is all uploaded before the first flight. */
+     graphics card compile every material for each mix of lights, then draw each part once so it is all uploaded before the
+     first flight. */
   let frames = 0, busy = false;
-  const jobs = [() => { busy = true; const done = () => { busy = false; }; st.compile().then(done, done); }, ...[room, disc, ...items.map((o) => o.g)].map((q) => () => st.prime(q))];
+  const compile = (desk, sky) => () => { busy = true; lights(desk, sky); const done = () => { busy = false; }; st.compile().then(done, done); };
+  const jobs = [compile(true, false), compile(true, true), compile(false, true), ...[room, disc, dome, ...seas, ...items.map((o) => o.g)].map((q) => () => st.prime(q))];
   st.onTick(() => { if (++frames > 1 && !busy && jobs.length) { jobs.shift()(); if (!jobs.length) st.settle(); } });
   st.start();
   return {
