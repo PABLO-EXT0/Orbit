@@ -1,0 +1,55 @@
+name: Rename check (temporary)
+on:
+  push:
+    branches: [claude/project-thread-0dr136]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - name: Build the installer as version 9.9.9
+        shell: bash
+        run: npx tauri build --bundles nsis --config '{"version":"9.9.9","bundle":{"createUpdaterArtifacts":false}}'
+      - name: Install 0.1.20, update it, uninstall it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download orbit-v0.1.20 --pattern '*-setup.exe' --dir old
+          $old = (Get-ChildItem old\*-setup.exe)[0].FullName
+          $new = (Get-ChildItem target\release\bundle\nsis\*-setup.exe)[0].FullName
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+          $menu = [Environment]::GetFolderPath('Programs')
+          $desk = [Environment]::GetFolderPath('Desktop')
+          function Show($when) {
+            Write-Host "--- $when"
+            Get-ChildItem $key | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -match 'Orbit|Skydock' } |
+              ForEach-Object { Write-Host "entry $($_.PSChildName): $($_.DisplayName) $($_.DisplayVersion)" }
+            Get-ChildItem $menu, $desk -Filter *.lnk | Where-Object Name -match 'Orbit|Skydock' | ForEach-Object { Write-Host "shortcut $($_.FullName)" }
+          }
+          function Expect($names) {
+            foreach ($dir in $menu, $desk) {
+              $found = (Get-ChildItem $dir -Filter *.lnk | Where-Object Name -match 'Orbit|Skydock').Name -join ','
+              if ($found -ne $names) { throw "$dir has '$found', expected '$names'" }
+            }
+          }
+          function Run($file, $arguments) { $p = Start-Process $file -ArgumentList $arguments -Wait -PassThru; if ($p.ExitCode) { throw "$file exit $($p.ExitCode)" } }
+          Run $old '/S'; Show 'old installed'; Expect 'Orbit.lnk'
+          Run $new '/S /UPDATE'; Show 'updated'; Expect 'Skydock.lnk'
+          $entry = Get-ItemProperty "$key\Orbit"
+          if ($entry.DisplayName -ne 'Skydock' -or $entry.DisplayVersion -ne '9.9.9') { throw 'wrong uninstall entry' }
+          Run $new '/S /UPDATE'; Show 'updated again'; Expect 'Skydock.lnk'
+          Run $new '/S'; Show 'installed over'; Expect 'Skydock.lnk'
+          $dir = $entry.InstallLocation.Trim('"')
+          Run "$dir\uninstall.exe" "/S _?=$dir"; Show 'uninstalled'; Expect ''
+          if (Test-Path "$key\Orbit") { throw 'entry left behind' }
