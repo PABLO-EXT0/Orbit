@@ -7,7 +7,7 @@ import { freshMat, lampLevel } from './vox.js';
 import { THINGS, makeRoom } from './desk.js';
 import { LANDS, LAMPS, plainLand } from './lands.js';
 const PI = Math.PI, TAU = PI * 2, RAD = 37, UP = 9;
-const SET = { vortexmc: [1, 0, 0, .5], cueform: [1.05, .02, -.1, -.1], boxcar: [1, .02, 0, .35], grabbit: [1.15, 0, -.5, .2], sleeve: [1.02, 2.35, 0, .3], underpass: [1.35, -.16, 0, .75], ledger: [1.15, .02, 0, .1], backseat: [1.35, -.12, .1, .3], vidsize: [1.02, -.02, -.1, .3], spool: [.98, .02, .1, .42], lastgig: [1, 0, -.45, .5], yardshift: [.62, .03, 0, .4] };
+const SET = { vortexmc: [1, 0, 0, .5], cueform: [1.05, .02, -.1, -.1], boxcar: [1, .02, 0, .35], grabbit: [1.15, 0, -.5, .2], sleeve: [1.02, 2.35, 0, .3], underpass: [1.05, 0, 0, .75], ledger: [1.15, .02, 0, .1], backseat: [1.35, -.12, .1, .3], vidsize: [1.02, -.02, -.1, .3], spool: [.98, .02, .1, .42], lastgig: [1, 0, -.45, .5], yardshift: [.62, .03, 0, .4] };
 const FOG = { vortexmc: '#2a2458', cueform: '#2a2060', boxcar: '#173b58', grabbit: '#2f1c5c', sleeve: '#48203c', underpass: '#123f3c', ledger: '#4a1f22', backseat: '#1b3560', vidsize: '#0f3f4a', spool: '#432a22', lastgig: '#45212e', yardshift: '#33235c' };
 /* Soft noise that repeats every 16 steps, five sizes of it added up: the shape of the clouds. */
 function clouds() {
